@@ -9,7 +9,7 @@ import { progress } from "@/lib/goals";
 import { bestStreak, isDone, isDue, rate, streak, target, totalDone, value } from "@/lib/habits";
 import { cvar, pct, today, useT } from "@/lib/use-t";
 import type { Habit } from "@/lib/types";
-import { useMinka, useUI } from "@/store/minka";
+import { useMinka, useUI, withUndo } from "@/store/minka";
 
 export function HabitListItem({ habit: h, selected }: { habit: Habit; selected?: boolean }) {
   const { t, L } = useT();
@@ -101,7 +101,7 @@ function HabitDetail({ habit: h }: { habit: Habit }) {
       )}
       <div style={{ marginTop: 16, display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button className="btn ghost small" onClick={() => edit("habit", h.id)}><Icon name="pencil" />{t.edit}</button>
-        <button className="btn ghost small" style={{ color: "var(--danger)" }} onClick={() => (armed ? removeHabit(h.id) : setArmed(true))} onBlur={() => setArmed(false)}>
+        <button className="btn ghost small" style={{ color: "var(--danger)" }} onClick={() => (armed ? withUndo(t.deletedHabit, t.undo, () => removeHabit(h.id)) : setArmed(true))} onBlur={() => setArmed(false)}>
           <Icon name="trash" />{armed ? t.confirmDelete : t.archive}
         </button>
       </div>
@@ -110,13 +110,12 @@ function HabitDetail({ habit: h }: { habit: Habit }) {
 }
 
 export function HabitsView() {
-  const { t, lang } = useT();
+  const { t } = useT();
   const { habits, logs } = useMinka();
   const sel = useUI((s) => s.habitSel);
   const openQA = useUI((s) => s.openQuickAdd);
   const h = habits.find((x) => x.id === sel) ?? habits[0];
   const d = today();
-  const ar = lang === "ar";
 
   // Stats
   const active = habits.length;
@@ -134,10 +133,10 @@ export function HabitsView() {
       </header>
 
       <div className="stat-cards">
-        <StatCard icon="repeat" label={ar ? "العادات النشطة" : "Active habits"} value={active} color="var(--accent)" />
-        <StatCard icon="circle-check-big" label={ar ? "إنجاز اليوم" : "Today's rate"} value={todayRate} sub="%" color="var(--c-faith)" />
-        <StatCard icon="flame" label={ar ? "أطول سلسلة حالية" : "Top streak"} value={topStreak} color="var(--c-health)" />
-        <StatCard icon="trophy" label={ar ? "أطول سلسلة على الإطلاق" : "Best streak ever"} value={topBest} color="var(--c-growth)" />
+        <StatCard icon="repeat" label={t.stActiveHabits} value={active} color="var(--accent)" />
+        <StatCard icon="circle-check-big" label={t.stTodayRate} value={todayRate} sub="%" color="var(--c-faith)" />
+        <StatCard icon="flame" label={t.stTopStreak} value={topStreak} color="var(--c-health)" />
+        <StatCard icon="trophy" label={t.stBestStreak} value={topBest} color="var(--c-growth)" />
       </div>
 
       {h ? (

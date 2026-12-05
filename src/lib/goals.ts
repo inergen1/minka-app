@@ -17,3 +17,15 @@ export function areaProgress(area: string, goals: Goal[], tasks: Task[]) {
 
 export const taskArea = (t: Task, goals: Goal[]) =>
   t.area ?? goals.find((g) => g.id === t.goal)?.area ?? "work";
+
+/** Header numbers for the Goals screen (top-level goals only). Progress is 0..1; avg is a whole percent. */
+export function goalStats(goals: Goal[], tasks: Task[], todayKey: string) {
+  const top = goals.filter((g) => !g.parent);
+  const ps = top.map((g) => progress(g, goals, tasks));
+  return {
+    total: top.length,
+    completed: ps.filter((p) => p >= 1).length,
+    overdue: top.filter((g, i) => g.due < todayKey && ps[i] < 1).length,
+    avgPct: top.length ? Math.round((ps.reduce((a, b) => a + b, 0) / top.length) * 100) : 0,
+  };
+}

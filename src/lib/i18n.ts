@@ -44,6 +44,19 @@ const ar = {
   startBlank: "ابدأ من الصفر", startBlankSub: "ثمانية جوانب حياة جاهزة، وتضيف أهدافك وعاداتك بنفسك.",
   settings: "الإعدادات", reset: "مسح كل البيانات والبدء من جديد", resetConfirm: "اضغط مرة أخرى للتأكيد", localNote: "بياناتك محفوظة على هذا الجهاز فقط حالياً.",
   exportData: "تصدير البيانات (JSON)",
+  importData: "استيراد نسخة احتياطية (JSON)", importOk: "استُوردت البيانات", importBad: "الملف ليس نسخة احتياطية صالحة من منكا",
+  restoreBackup: "استعادة نسخة الجهاز قبل آخر مزامنة", restoredBackup: "استُعيدت نسخة الجهاز",
+  syncError: "تعذّرت المزامنة مع السحابة. بياناتك محفوظة على هذا الجهاز وستُرفع لاحقاً.",
+  pulledCloud: "حُمّلت أحدث نسخة من حسابك. نسخة هذا الجهاز محفوظة في الإعدادات.",
+  undo: "تراجع", deletedTask: "حُذفت المهمة", deletedGoal: "حُذف الهدف", deletedHabit: "حُذفت العادة",
+  stTotalGoals: "إجمالي الأهداف", stCompleted: "مكتملة", stAvgProgress: "متوسط التقدم", stOverdue: "متأخرة",
+  stActiveHabits: "العادات النشطة", stTodayRate: "إنجاز اليوم", stTopStreak: "أطول سلسلة حالية", stBestStreak: "أطول سلسلة على الإطلاق",
+  stTotalTasks: "إجمالي المهام", stDueToday: "مستحق اليوم",
+  colGoal: "الهدف", colArea: "الجانب", colHorizon: "المدى", colDue: "الاستحقاق", colProgress: "التقدم", colTask: "المهمة", colStatus: "الحالة",
+  tableView: "جدول", statusDone: "منجز", statusLate: "متأخر", statusPending: "معلق", fPending: "معلق", fDone: "منجز",
+  tasksSub: "كل مهامك في مكان واحد — جدول، قائمة، أو لوحة.", nothingHere: "لا مهام هنا.", delete: "حذف",
+  optional: "(اختياري)", habitTimeBody: "حان وقت عادتك ✓", blockSoonBody: "موعد بعد 15 دقيقة",
+  signIn: "تسجيل الدخول", signOut: "تسجيل خروج",
 };
 
 type Dict = typeof ar;
@@ -92,6 +105,19 @@ const en: Dict = {
   startBlank: "Start from scratch", startBlankSub: "Eight life areas ready to go; you add your own goals and habits.",
   settings: "Settings", reset: "Erase all data and start over", resetConfirm: "Tap again to confirm", localNote: "Your data is stored on this device only for now.",
   exportData: "Export data (JSON)",
+  importData: "Import a backup (JSON)", importOk: "Data imported", importBad: "That file is not a valid Minka backup",
+  restoreBackup: "Restore this device's copy from before the last sync", restoredBackup: "Device copy restored",
+  syncError: "Couldn't sync with the cloud. Your data is safe on this device and will upload later.",
+  pulledCloud: "Loaded the latest copy from your account. This device's copy is kept in Settings.",
+  undo: "Undo", deletedTask: "Task deleted", deletedGoal: "Goal deleted", deletedHabit: "Habit deleted",
+  stTotalGoals: "Total goals", stCompleted: "Completed", stAvgProgress: "Avg progress", stOverdue: "Overdue",
+  stActiveHabits: "Active habits", stTodayRate: "Today's rate", stTopStreak: "Top streak", stBestStreak: "Best streak ever",
+  stTotalTasks: "Total tasks", stDueToday: "Due today",
+  colGoal: "Goal", colArea: "Area", colHorizon: "Horizon", colDue: "Due", colProgress: "Progress", colTask: "Task", colStatus: "Status",
+  tableView: "Table", statusDone: "Done", statusLate: "Late", statusPending: "Pending", fPending: "Pending", fDone: "Done",
+  tasksSub: "All your tasks in one place — table, list, or board.", nothingHere: "No tasks here.", delete: "Delete",
+  optional: "(optional)", habitTimeBody: "Time for your habit ✓", blockSoonBody: "Starts in 15 minutes",
+  signIn: "Sign in", signOut: "Sign out",
 };
 
 export const DICT: Record<Lang, Dict> = { ar, en };

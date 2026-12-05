@@ -6,7 +6,7 @@ import { DICT } from "@/lib/i18n";
 import { useT } from "@/lib/use-t";
 import { useMinka, useUI } from "@/store/minka";
 import { supabase } from "@/lib/supabase";
-import { loadFromCloud, scheduleSave } from "@/lib/sync";
+import { loadFromCloud, resetSync, scheduleSave, setSyncErrorHandler } from "@/lib/sync";
 import { QuickAdd } from "./quick-add";
 import { Shell } from "./shell";
 
@@ -39,7 +39,18 @@ function Welcome() {
 
 function Toast() {
   const msg = useUI((s) => s.toast);
-  return msg ? <div className="toast" role="status">{msg}</div> : null;
+  const action = useUI((s) => s.toastAction);
+  if (!msg) return null;
+  return (
+    <div className="toast" role="status">
+      {msg}
+      {action && (
+        <button className="toast-action" onClick={() => { action.run(); useUI.setState({ toast: null, toastAction: null }); }}>
+          {action.label}
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** Renders only in the browser: all data is local, so there is nothing meaningful to server-render. */
@@ -59,15 +70,23 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
     else r.removeAttribute("data-theme");
   }, [lang, theme]);
 
-  // Auth-aware sync: load on sign-in, save on every mutation.
+  // Auth-aware sync: reconcile on sign-in, save on every mutation after that.
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      if (data.user) { loggedIn.current = true; loadFromCloud(); }
+    if (!supabase) return; // local-only build: no Supabase env vars
+    setSyncErrorHandler((e) => {
+      console.error("sync error", e);
+      useUI.getState().showToast(DICT[useMinka.getState().lang].syncError);
     });
+    const sync = async () => {
+      loggedIn.current = true;
+      if ((await loadFromCloud()) === "pull" && localStorage.getItem("minka-backup"))
+        useUI.getState().showToast(DICT[useMinka.getState().lang].pulledCloud);
+    };
+    supabase.auth.getUser().then(({ data }) => { if (data.user) sync(); });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_IN") { loggedIn.current = true; loadFromCloud(); }
-      if (event === "SIGNED_OUT") { loggedIn.current = false; }
+      if (event === "SIGNED_IN") sync();
+      if (event === "SIGNED_OUT") { loggedIn.current = false; resetSync(); }
     });
 
     const unsub = useMinka.subscribe(() => {
