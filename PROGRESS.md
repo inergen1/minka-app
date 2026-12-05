@@ -33,6 +33,20 @@ Approved design prototype: https://claude.ai/artifact/UN75rfwhNvEiEwQ9kErpbT
 - Added `vitest.config.ts` (the `@/` alias) so store tests can import app modules. 19 tests pass; lint and build clean.
 - NOT browser-verified this run: starting the preview server was declined in the unattended session. Next run should check the task edit modal and the reminder field (ar + en, 375px).
 
+## Done (2026-12-05, phase 1 — stability)
+- Goals header stats: progress is 0..1, compared against 100 before → "Completed" was always 0, "Overdue" included finished goals, average showed 0–1%. Now `goalStats()` in `src/lib/goals.ts` (tested).
+- Tasks screen used `toISOString()` (UTC) for "today" → in Riyadh, today's tasks counted as yesterday's. Now local `key(today())`; `taskStats()` / `isOverdue()` in `src/lib/tasks.ts` (tested).
+- Sync no longer silently overwrites a device: store keeps `updatedAt`; `resolveSync()` (tested) keeps the newer copy; before a cloud pull the local copy is saved to `localStorage["minka-backup"]` and can be restored from Settings. No uploads before the first cloud load. Sync errors show a toast.
+- `middleware.ts` → `proxy.ts` (Next 16). Supabase is optional: without env vars the app runs local-only (no crash, sign-in hidden).
+- Undo toast on every delete (habits, goals incl. sub-goals, tasks) via `withUndo()`; table deletes previously had no confirmation.
+- Tasks record `completedAt`; the weekly review counts only tasks finished this week.
+- Store v2 with `migrate`; new ids use `crypto.randomUUID()`.
+- Import a JSON backup from Settings (validated by `parseBackup()`, tested; Undo available).
+- New/edited text is saved in the current language only (the other language falls back for display). Vision editing too.
+- Planner: reminders are now scheduled for newly placed tasks (was reading stale state); board "Today" drop uses the next full hour, not 9:00.
+- Areas screen no longer crashes with an empty list. Notification texts and most hard-coded labels moved to `i18n.ts`.
+- 36 tests pass; lint and tsc clean; `next build` passes (with Google Fonts stubbed, see below).
+
 ## Next
 1. Browser-check this run's changes (see above).
 2. Full onboarding flow for "start from scratch" (rate wheel → write vision per area → pick habit templates).
@@ -41,7 +55,8 @@ Approved design prototype: https://claude.ai/artifact/UN75rfwhNvEiEwQ9kErpbT
 5. When the user agrees: Supabase auth + sync (apply the migration, swap the store's persistence).
 
 ## Known issues
-- Data entered in one language is saved as the same text for both languages.
+- `next/font/google` needs network at build time; self-hosting the fonts (e.g. @fontsource) would make builds and offline use independent of Google.
+- Next 16.4.2 has moderate security advisories (npm audit); upgrade to the latest 16.4.x.
+- Sync is still one JSON blob per user (newest device wins as a whole). Per-record merge is phase 2.
 - Reminders only fire while the app is open (no push server). A reload inside the reminder hour can repeat a notification (the "already reminded" set is in memory).
-- Changes from run 3 are not committed yet.
 - Drag-and-drop uses HTML5 DnD (desktop); on touch devices use tap-to-schedule.
