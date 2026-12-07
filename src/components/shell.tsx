@@ -2,21 +2,28 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { key } from "@/lib/dates";
 import { useT } from "@/lib/use-t";
-import { useMinka } from "@/store/minka";
+import { useMinka, useUI, withUndo } from "@/store/minka";
+import { parseBackup } from "@/lib/backup";
+import { hasBackup, restoreBackup } from "@/lib/sync";
 import { Icon } from "./icon";
 import { supabase } from "@/lib/supabase";
 import type { User } from "@supabase/supabase-js";
 
-const NAV = [
+// Ordered by how often they are used: the day first, the plan behind it.
+const DAILY = [
   ["today", "/today", "sun"],
-  ["areas", "/areas", "compass"],
-  ["goals", "/goals", "flag"],
-  ["habits", "/habits", "repeat"],
-  ["tasks", "/tasks", "list-checks"],
   ["calendar", "/calendar", "calendar-days"],
+  ["tasks", "/tasks", "list-checks"],
+  ["habits", "/habits", "repeat"],
+] as const;
+const PLAN = [
+  ["goals", "/goals", "flag"],
+  ["areas", "/areas", "compass"],
   ["review", "/review", "clipboard-check"],
 ] as const;
+const NAV = [...DAILY, ...PLAN];
 
 export function useIsDark() {
   const theme = useMinka((s) => s.theme);
@@ -33,6 +40,16 @@ export function useIsDark() {
 function SettingsMenu({ onClose }: { onClose: () => void }) {
   const { t } = useT();
   const reset = useMinka((s) => s.reset);
+  const toast = useUI((s) => s.showToast);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const importData = async (f: File) => {
+    try {
+      const parsed = parseBackup(await f.text());
+      if (!parsed) return toast(t.importBad);
+      withUndo(t.importOk, t.undo, () => useMinka.setState(parsed));
+      onClose();
+    } catch { toast(t.importBad); }
+  };
   const [armed, setArmed] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -45,7 +62,7 @@ function SettingsMenu({ onClose }: { onClose: () => void }) {
     const blob = new Blob([JSON.stringify({ started, lang, theme, areas, habits, goals, tasks, blocks, logs, reviews }, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `minka-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `minka-${key(new Date())}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -53,6 +70,14 @@ function SettingsMenu({ onClose }: { onClose: () => void }) {
     <div className="menu" ref={ref} role="menu">
       <p>{t.localNote}</p>
       <button role="menuitem" onClick={exportData}><Icon name="download" />{t.exportData}</button>
+      <button role="menuitem" onClick={() => fileRef.current?.click()}><Icon name="upload" />{t.importData}</button>
+      <input ref={fileRef} type="file" accept="application/json,.json" hidden
+        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importData(f); }} />
+      {hasBackup() && (
+        <button role="menuitem" onClick={() => { if (restoreBackup()) { toast(t.restoredBackup); onClose(); } }}>
+          <Icon name="history" />{t.restoreBackup}
+        </button>
+      )}
       <button role="menuitem" className="danger" onClick={() => (armed ? reset() : setArmed(true))}>
         <Icon name="rotate-ccw" />{armed ? t.resetConfirm : t.reset}
       </button>
@@ -83,12 +108,13 @@ function Toggles({ compact }: { compact?: boolean }) {
   );
 }
 
-function UserArea({ collapsed }: { collapsed: boolean }) {
-  const { t, lang } = useT();
+function UserArea() {
+  const { lang } = useT();
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
 
   useEffect(() => {
+    if (!supabase) return;
     supabase.auth.getUser().then(({ data }) => setUser(data.user));
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_, session) => {
       setUser(session?.user ?? null);
@@ -104,13 +130,14 @@ function UserArea({ collapsed }: { collapsed: boolean }) {
         <Icon name="user-circle" />
         <span className="side-user-email">{user.email}</span>
         <button className="side-user-out" aria-label={ar ? "تسجيل خروج" : "Sign out"}
-          onClick={async () => { await supabase.auth.signOut(); setUser(null); }}>
+          onClick={async () => { await supabase?.auth.signOut(); setUser(null); }}>
           <Icon name="log-out" />
         </button>
       </div>
     );
   }
 
+  if (!supabase) return null; // local-only build
   return (
     <button className="side-auth-btn" onClick={() => router.push("/auth")}>
       <Icon name="log-in" /><span>{ar ? "تسجيل الدخول" : "Sign in"}</span>
@@ -134,11 +161,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const nav = NAV.map(([k, href, icon]) => (
+  const link = ([k, href, icon]: (typeof NAV)[number]) => (
     <Link key={k} href={href} aria-current={path.startsWith(href) ? "page" : undefined} title={collapsed ? t.nav[k] : undefined}>
       <Icon name={icon} /><span>{t.nav[k]}</span>
     </Link>
-  ));
+  );
+  const nav = NAV.map(link);
   const mark = <div className="brand-mark">{lang === "ar" ? "م" : "M"}</div>;
   const collapseIcon = lang === "ar"
     ? (collapsed ? "chevron-left" : "chevron-right")
@@ -151,9 +179,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
           {mark}
           <div className="brand-text"><div className="brand-name">{t.brand}</div><div className="brand-sub">{t.tagline}</div></div>
         </div>
-        <nav className="nav">{nav}</nav>
+        <nav className="nav">
+          <div className="nav-group"><div className="nav-label">{t.navDaily}</div>{DAILY.map(link)}</div>
+          <div className="nav-group"><div className="nav-label">{t.navPlan}</div>{PLAN.map(link)}</div>
+        </nav>
         <div className="side-foot">
-          <UserArea collapsed={collapsed} />
+          <UserArea />
           <Toggles compact={collapsed} />
           <button className="side-collapse-btn" onClick={toggleCollapsed} aria-label="Toggle sidebar">
             <Icon name={collapseIcon} />
