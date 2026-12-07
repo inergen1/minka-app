@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
 import { Icon } from "@/components/icon";
+import { Metric, RingMeter } from "@/components/charts";
+import { habitDays } from "@/lib/series";
 import { addDays, fmt, key, num, parse, weekStart } from "@/lib/dates";
 import { taskArea } from "@/lib/goals";
 import { isDone, isDue, streak } from "@/lib/habits";
@@ -23,6 +25,9 @@ export function ReviewView() {
     if (day > d) break;
     habits.forEach((h) => { if (isDue(h, day)) { wt++; if (isDone(logs, h, day)) wd++; } });
   }
+  const weekN = Math.min(7, Math.round((d.getTime() - ws.getTime()) / 864e5) + 1);
+  const thisW = habitDays(habits, logs, addDays(ws, 6), 7), prevW = habitDays(habits, logs, addDays(ws, -1), 7);
+  const lastDue = prevW.reduce((a, x) => a + x.due, 0), lastRate = lastDue ? prevW.reduce((a, x) => a + x.done, 0) / lastDue : 0;
   const wins = habits.map((h) => [h, streak(logs, h, d)] as const).filter((x) => x[1] >= 7).sort((a, b) => b[1] - a[1]).slice(0, 4);
   // Only tasks finished this week (needs completedAt, recorded since v2).
   const doneT = doneBetween(tasks, key(ws), key(d));
@@ -68,12 +73,28 @@ export function ReviewView() {
     );
   } else if (step === 0) {
     body = <>
-      <div className="stats4">
-        <div className="panel stat"><span className="stat-label">{t.habitRate}</span><span className="stat-value num">{pct(wt ? wd / wt : 0)}%</span></div>
-        <div className="panel stat"><span className="stat-label">{t.tasksDone}</span><span className="stat-value num">{num(lang, doneT.length)}</span></div>
-        <div className="panel stat"><span className="stat-label">{t.topStreak}</span><span className="stat-value num">{num(lang, wins[0]?.[1] ?? 0)}</span></div>
-        <div className="panel stat"><span className="stat-label">{t.nav.goals}</span><span className="stat-value num">{num(lang, goals.filter((g) => !g.parent).length)}</span></div>
-      </div>
+      <section className="metrics" style={{ "--n": 3 } as React.CSSProperties}>
+        <Metric label={t.habitRate} value={`${pct(wt ? wd / wt : 0)}%`} tone="var(--turq)"
+          foot={`${t.lastWeek}: ${pct(lastRate)}%`}
+          chart={<RingMeter value={wt ? wd / wt : 0} size={58} label={`${pct(wt ? wd / wt : 0)}%`} />} />
+        <Metric label={t.tasksDone} value={num(lang, doneT.length)} tone="var(--lapis)" />
+        <Metric label={t.topStreak} value={num(lang, wins[0]?.[1] ?? 0)} tone="var(--gold)" foot={wins[0] ? L(wins[0][0].name) : "—"} />
+      </section>
+      <section className="panel">
+        <div className="panel-head"><h2>{t.vsLastWeek}</h2>
+          <span className="legend"><span><i style={{ background: "var(--lapis)" }} />{t.thisWeek}</span><span><i style={{ background: "var(--line-2)" }} />{t.lastWeek}</span></span></div>
+        <div className="pair-bars">
+          {thisW.map((x, i) => (
+            <div key={x.key} className="pair">
+              <div className="pair-plot">
+                <span className="pb last" style={{ height: `${Math.max(3, prevW[i].rate * 100)}%` }} title={`${t.lastWeek}: ${pct(prevW[i].rate)}%`} />
+                <span className={`pb now${i >= weekN ? " na" : ""}`} style={{ height: `${i < weekN ? Math.max(3, x.rate * 100) : 0}%` }} title={`${pct(x.rate)}%`} />
+              </div>
+              <span className="pair-l">{t.weekdaysShort[x.date.getDay()]}</span>
+            </div>
+          ))}
+        </div>
+      </section>
       <section className="panel">
         <div className="panel-head"><h2>{t.wins}</h2></div>
         <div className="wins">

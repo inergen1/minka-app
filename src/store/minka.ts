@@ -5,6 +5,7 @@ import { key, sod, weekStart } from "@/lib/dates";
 import { nextValue, value } from "@/lib/habits";
 import { blankAreas, sampleData } from "@/lib/seed";
 import type { Area, Block, Goal, Habit, Lang, Logs, Review, Task } from "@/lib/types";
+import type { Place } from "@/lib/sun";
 
 const uid = (p: string) =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -22,6 +23,8 @@ interface Data {
   blocks: Block[];
   logs: Logs;
   reviews: Review[];
+  /** Location for prayer times (kept on this device, not synced). */
+  place: Place | null;
   /** ms timestamp of the last change to user data on this device (drives sync conflict resolution). */
   updatedAt: number;
 }
@@ -52,10 +55,13 @@ interface Actions {
   unschedule: (taskId: string) => void;
   moveBlock: (blockId: string, date: string, hour: number) => void;
   removeBlock: (blockId: string) => void;
+  /** Set a block's start (hours) and duration (hours), snapped to 15 minutes. */
+  setBlockTime: (blockId: string, s: number, d: number, date?: string) => void;
+  setPlace: (p: Place | null) => void;
   saveReview: (r: Omit<Review, "week">) => void;
 }
 
-const empty: Data = { started: false, lang: "ar", theme: null, areas: [], habits: [], goals: [], tasks: [], blocks: [], logs: {}, reviews: [], updatedAt: 0 };
+const empty: Data = { started: false, lang: "ar", theme: null, areas: [], habits: [], goals: [], tasks: [], blocks: [], logs: {}, reviews: [], updatedAt: 0, place: null };
 
 export const useMinka = create<Data & Actions>()(
   persist(
@@ -65,7 +71,7 @@ export const useMinka = create<Data & Actions>()(
         const base = mode === "sample" ? sampleData(sod(new Date())) : { areas: blankAreas(), habits: [], goals: [], tasks: [], blocks: [], logs: {} };
         set({ ...base, reviews: [], started: true });
       },
-      reset: () => set({ ...empty, lang: get().lang, theme: get().theme }),
+      reset: () => set({ ...empty, lang: get().lang, theme: get().theme, place: get().place }),
       setLang: (lang) => set({ lang }),
       setTheme: (theme) => set({ theme }),
       hitHabit: (id, d = new Date()) => {
@@ -142,6 +148,12 @@ export const useMinka = create<Data & Actions>()(
       unschedule: (taskId) => set({ blocks: get().blocks.filter((b) => b.task !== taskId) }),
       moveBlock: (blockId, date, hour) => set({ blocks: get().blocks.map((b) => b.id === blockId ? { ...b, date, s: hour } : b) }),
       removeBlock: (blockId) => set({ blocks: get().blocks.filter((b) => b.id !== blockId) }),
+      setBlockTime: (blockId, start, dur, date) => {
+        const q = (h: number) => Math.round(h * 4) / 4;
+        const d = Math.max(0.25, q(dur)), s = Math.min(24 - d, Math.max(0, q(start)));
+        set({ blocks: get().blocks.map((b) => (b.id === blockId ? { ...b, s, d, ...(date && !b.dows ? { date } : {}) } : b)) });
+      },
+      setPlace: (place) => set({ place }),
       saveReview: (r) => {
         const week = key(weekStart(new Date()));
         set({ reviews: [{ ...r, week }, ...get().reviews.filter((x) => x.week !== week)] });
@@ -153,7 +165,7 @@ export const useMinka = create<Data & Actions>()(
       // v1 → v2: adds updatedAt (sync) and optional Task.completedAt. Older data stays valid.
       migrate: (persisted, version) => {
         const s = (persisted ?? {}) as Partial<Data>;
-        if (version < 2) return { ...s, updatedAt: s.updatedAt ?? 0 } as Data & Actions;
+        if (version < 2) return { ...s, updatedAt: s.updatedAt ?? 0, place: null } as Data & Actions;
         return s as Data & Actions;
       },
     },

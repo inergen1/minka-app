@@ -11,15 +11,19 @@ import { Icon } from "./icon";
 import { supabase } from "@/lib/supabase";
 import type { User } from "@supabase/supabase-js";
 
-const NAV = [
+// Ordered by how often they are used: the day first, the plan behind it.
+const DAILY = [
   ["today", "/today", "sun"],
-  ["areas", "/areas", "compass"],
-  ["goals", "/goals", "flag"],
-  ["habits", "/habits", "repeat"],
-  ["tasks", "/tasks", "list-checks"],
   ["calendar", "/calendar", "calendar-days"],
+  ["tasks", "/tasks", "list-checks"],
+  ["habits", "/habits", "repeat"],
+] as const;
+const PLAN = [
+  ["goals", "/goals", "flag"],
+  ["areas", "/areas", "compass"],
   ["review", "/review", "clipboard-check"],
 ] as const;
+const NAV = [...DAILY, ...PLAN];
 
 export function useIsDark() {
   const theme = useMinka((s) => s.theme);
@@ -157,11 +161,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const nav = NAV.map(([k, href, icon]) => (
+  const link = ([k, href, icon]: (typeof NAV)[number]) => (
     <Link key={k} href={href} aria-current={path.startsWith(href) ? "page" : undefined} title={collapsed ? t.nav[k] : undefined}>
       <Icon name={icon} /><span>{t.nav[k]}</span>
     </Link>
-  ));
+  );
+  const nav = NAV.map(link);
   const mark = <div className="brand-mark">{lang === "ar" ? "م" : "M"}</div>;
   const collapseIcon = lang === "ar"
     ? (collapsed ? "chevron-left" : "chevron-right")
@@ -174,7 +179,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
           {mark}
           <div className="brand-text"><div className="brand-name">{t.brand}</div><div className="brand-sub">{t.tagline}</div></div>
         </div>
-        <nav className="nav">{nav}</nav>
+        <nav className="nav">
+          <div className="nav-group"><div className="nav-label">{t.navDaily}</div>{DAILY.map(link)}</div>
+          <div className="nav-group"><div className="nav-label">{t.navPlan}</div>{PLAN.map(link)}</div>
+        </nav>
         <div className="side-foot">
           <UserArea />
           <Toggles compact={collapsed} />

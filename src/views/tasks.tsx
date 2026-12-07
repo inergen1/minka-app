@@ -6,7 +6,10 @@ import { useMinka, useUI, withUndo } from "@/store/minka";
 import { key } from "@/lib/dates";
 import { isOverdue, taskStats } from "@/lib/tasks";
 import type { Task } from "@/lib/types";
-import { StatCard } from "@/components/stat-card";
+import { Bars, Metric, RingMeter, ShareBar } from "@/components/charts";
+import { countBy, tasksDoneDays } from "@/lib/series";
+import { taskArea } from "@/lib/goals";
+import { num } from "@/lib/dates";
 
 type View = "table" | "list" | "board";
 
@@ -166,13 +169,16 @@ function BoardView({ tasks }: { tasks: Task[] }) {
 
 // ── Main TasksView ───────────────────────────────────────────
 export function TasksView() {
-  const { t, L } = useT();
+  const { t, L, lang } = useT();
   const { tasks, areas, goals } = useMinka();
   const openAdd = useUI((s) => s.openQuickAdd);
   const [view, setView] = useState<View>("table");
   const [filter, setFilter] = useState<"all" | "pending" | "done">("all");
   const [areaFilter, setAreaFilter] = useState<string>("all");
   const stats = taskStats(tasks, todayKey());
+  const days14 = tasksDoneDays(tasks, today(), 14);
+  const open = tasks.filter((x) => !x.done);
+  const openByArea = countBy(open, (x) => taskArea(x, goals)).map((c) => ({ ...c, color: `var(--a-${c.id})`, label: L(areas.find((a) => a.id === c.id)?.name) || c.id }));
 
   const filtered = tasks.filter((task) => {
     if (filter === "pending") return !task.done;
@@ -195,12 +201,14 @@ export function TasksView() {
       </div>
 
       {/* Stats cards */}
-      <div className="stat-cards">
-        <StatCard icon="list-checks" label={t.stTotalTasks} value={stats.total} color="var(--accent)" />
-        <StatCard icon="circle-check-big" label={t.stCompleted} value={stats.done} sub={`${stats.pct}%`} color="var(--c-growth)" />
-        <StatCard icon="calendar-clock" label={t.stDueToday} value={stats.dueToday} color="var(--c-work)" />
-        <StatCard icon="alarm-clock" label={t.stOverdue} value={stats.overdue} color="var(--danger)" />
-      </div>
+      <section className="metrics" style={{ "--n": 3 } as React.CSSProperties}>
+        <Metric label={t.stCompleted} value={`${stats.pct}%`} tone="var(--turq)" foot={`${num(lang, stats.done)} / ${num(lang, stats.total)}`}
+          chart={<RingMeter value={stats.pct / 100} size={58} label={`${stats.pct}%`} />} />
+        <Metric label={t.doneDaily} value={num(lang, days14.reduce((a, x) => a + x.value, 0))} unit={t.last14} tone="var(--lapis)"
+          chart={<Bars height={48} showLabels={false} label={t.doneDaily} data={days14.map((x, i) => ({ v: x.value, hi: i === days14.length - 1, title: `${x.key}: ${x.value}` }))} />} />
+        <Metric label={`${t.stDueToday} · ${t.stOverdue}`} value={<>{num(lang, stats.dueToday)}<span className="metric-sep">/</span><span style={{ color: stats.overdue ? "var(--danger)" : undefined }}>{num(lang, stats.overdue)}</span></>}
+          foot={open.length ? <ShareBar label={t.byArea} segments={openByArea} /> : null} />
+      </section>
 
       {/* Controls */}
       <div className="view-bar">

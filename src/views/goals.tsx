@@ -2,9 +2,9 @@
 import { useState } from "react";
 import { TaskRow } from "@/components/bits";
 import { Icon } from "@/components/icon";
-import { StatCard } from "@/components/stat-card";
+import { Donut, Metric, RingMeter } from "@/components/charts";
 import { fmt, key, num, parse } from "@/lib/dates";
-import { goalStats, progress } from "@/lib/goals";
+import { areaProgress, goalStats, progress } from "@/lib/goals";
 import { cvar, pct, today, useT } from "@/lib/use-t";
 import type { Goal } from "@/lib/types";
 import { useMinka, useUI, withUndo } from "@/store/minka";
@@ -38,7 +38,9 @@ export function GoalNode({ goal: g, depth, defaultOpen = false }: { goal: Goal; 
                 </span>)}
           </div>
         </div>
-        <div className="goal-prog"><div className="bar"><span style={{ width: `${pct(p)}%` }} /></div><b>{pct(p)}%</b></div>
+        <RingMeter value={p} size={depth === 0 ? 48 : 38} thickness={depth === 0 ? 6 : 5} label={`${pct(p)}%`}>
+          <span className="num" style={{ fontSize: depth === 0 ? 12.5 : 11 }}>{pct(p)}%</span>
+        </RingMeter>
       </div>
       {open && <>
         {g.why && L(g.why) && <p className="goal-why"><Icon name="quote" /><span>{L(g.why)}</span></p>}
@@ -248,7 +250,7 @@ function GoalKanban({ goals: filtered }: { goals: Goal[] }) {
 
 // ---------- GoalsView ----------
 export function GoalsView() {
-  const { t, L } = useT();
+  const { t, L, lang } = useT();
   const { goals, areas, tasks } = useMinka();
   const openQA = useUI((s) => s.openQuickAdd);
   const [view, setView] = useState<"tree" | "timeline" | "table" | "kanban">("tree");
@@ -263,12 +265,26 @@ export function GoalsView() {
         <button className="btn primary" onClick={() => openQA("goal")}><Icon name="plus" />{t.goal}</button>
       </header>
 
-      <div className="stat-cards">
-        <StatCard icon="flag" label={t.stTotalGoals} value={st.total} color="var(--accent)" />
-        <StatCard icon="check-circle-2" label={t.stCompleted} value={st.completed} color="var(--c-growth)" />
-        <StatCard icon="trending-up" label={t.stAvgProgress} value={st.avgPct} sub="%" color="var(--c-work)" />
-        <StatCard icon="alarm-clock" label={t.stOverdue} value={st.overdue} color="var(--danger)" />
-      </div>
+      <section className="metrics" style={{ "--n": 3 } as React.CSSProperties}>
+        <Metric label={t.status} value={num(lang, st.total)} unit={t.stTotalGoals}
+          chart={<Donut size={64} thickness={10} label={t.status} segments={[
+            { id: "done", value: st.completed, color: "var(--turq)", label: t.stCompleted },
+            { id: "prog", value: st.total - st.completed - st.overdue - st.notStarted, color: "var(--lapis)", label: t.inProgress },
+            { id: "new", value: st.notStarted, color: "var(--line-2)", label: t.notStarted },
+            { id: "late", value: st.overdue, color: "var(--danger)", label: t.stOverdue },
+          ]} />}
+          foot={<span className="legend-inline">
+            <span><i style={{ background: "var(--turq)" }} />{t.stCompleted} {num(lang, st.completed)}</span>
+            <span><i style={{ background: "var(--lapis)" }} />{t.inProgress} {num(lang, st.total - st.completed - st.overdue - st.notStarted)}</span>
+            <span><i style={{ background: "var(--danger)" }} />{t.stOverdue} {num(lang, st.overdue)}</span>
+          </span>} />
+        <Metric label={t.stAvgProgress} value={`${st.avgPct}%`} tone="var(--lapis)"
+          chart={<RingMeter value={st.avgPct / 100} size={64} label={`${st.avgPct}%`} color="var(--lapis)" />} />
+        <Metric label={t.byArea} value="" chart={null}
+          foot={<div className="area-prog">{areas.filter((a) => goals.some((g) => !g.parent && g.area === a.id)).map((a) => (
+            <div key={a.id} style={cvar(a.id)}><span>{L(a.name)}</span><div className="bar"><span style={{ width: `${pct(areaProgress(a.id, goals, tasks))}%` }} /></div><b className="num">{pct(areaProgress(a.id, goals, tasks))}%</b></div>
+          ))}</div>} />
+      </section>
 
       <div className="toolbar">
         <div className="chips">
