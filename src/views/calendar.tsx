@@ -4,13 +4,17 @@ import { Icon } from "@/components/icon";
 import { blocksOn } from "@/lib/blocks";
 import { addDays, daysBetween, fmt, hijri, hijriDay, key, nowHour, num, parse, time, weekStart } from "@/lib/dates";
 import { taskArea } from "@/lib/goals";
+import { layoutColumns } from "@/lib/series";
+import { NOMINAL, prayerTimes, type PrayerKey } from "@/lib/sun";
 import { isDue } from "@/lib/habits";
 import { scheduleBlockReminder } from "@/lib/notify";
 import { cvar, today, useT } from "@/lib/use-t";
 import { useMinka, useUI } from "@/store/minka";
 import type { Block, Task } from "@/lib/types";
 
-const H0 = 5, H1 = 24, HP = 48;
+const H0 = 4, H1 = 24, HP = 52;
+const SPAN_H = 4;
+const PRAYER_LINES: PrayerKey[] = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
 type CalView = "day" | "week" | "month" | "list" | "kanban";
 type Filter = "all" | "habits" | "goals" | "tasks";
 
@@ -33,8 +37,10 @@ function NewEventPopover({ date, hour, x, y, onClose }: { date: string; hour: nu
   const submit = () => {
     const v = title.trim();
     if (!v) { onClose(); return; }
-    const id = addTask({ title: { ar: v, en: v }, done: false });
+    const id = addTask({ title: { ar: lang === "ar" ? v : "", en: lang === "en" ? v : "" }, done: false });
     schedule(id, date, hour);
+    const b = useMinka.getState().blocks.find((x) => x.task === id);
+    if (b) scheduleBlockReminder(b.id, v, t.blockSoonBody, date, hour);
     toast(`${t.scheduled} · ${time(lang, hour)}`);
     onClose();
   };
@@ -62,10 +68,20 @@ function NewEventPopover({ date, hour, x, y, onClose }: { date: string; hour: nu
 // ---------- Event detail modal ----------
 function EventModal({ block, onClose }: { block: Block; onClose: () => void }) {
   const { t, L, lang } = useT();
-  const { tasks, goals, toggleTask, removeBlock, unschedule, moveBlock } = useMinka();
+  const { tasks, toggleTask, removeBlock, unschedule, setBlockTime } = useMinka();
   const openQA = useUI((s) => s.openQuickAdd);
+  const toast = useUI((s) => s.showToast);
   const task = block.task ? tasks.find((x) => x.id === block.task) : null;
   const [armed, setArmed] = useState(false);
+  const hhmm = (h: number) => `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;
+  const [start, setStart] = useState(hhmm(block.s));
+  const [mins, setMins] = useState(Math.round(block.d * 60));
+  const saveTime = () => {
+    const [h, m] = start.split(":").map(Number);
+    setBlockTime(block.id, h + m / 60, Math.max(15, mins) / 60);
+    toast(t.eventTimeSaved);
+    onClose();
+  };
 
   const handleDone = () => {
     if (task) toggleTask(task.id);
@@ -93,6 +109,16 @@ function EventModal({ block, onClose }: { block: Block; onClose: () => void }) {
           <Icon name="clock" />
           <span>{time(lang, block.s)} – {time(lang, block.s + block.d)}</span>
           {block.date && <span className="muted">· {fmt(lang, parse(block.date), { weekday: "short", day: "numeric", month: "short" })}</span>}
+        </div>
+        <div className="event-time-edit">
+          <label>{t.startTime}<input type="time" step={900} value={start} onChange={(e) => setStart(e.target.value)} /></label>
+          <label>{t.blockLength}
+            <select value={mins} onChange={(e) => setMins(+e.target.value)}>
+              {[15, 30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 480].concat(mins).filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b).map((m) => (
+                <option key={m} value={m}>{m < 60 ? `${m} ${t.minutesShort}` : `${num(lang, m / 60)} ${t.hoursShort}`}</option>
+              ))}
+            </select></label>
+          <button className="btn small" onClick={saveTime}><Icon name="check" />{t.saveTime}</button>
         </div>
         {task && (
           <button className={`event-done-btn${isDone ? " done" : ""}`} onClick={handleDone}>
@@ -215,7 +241,8 @@ function KanbanView({ filter, areaFilter }: { filter: Filter; areaFilter: string
     const id = e.dataTransfer.getData("text/plain");
     if (!id) return;
     if (col === "today") {
-      schedule(id, k0, 9);
+      // Next full hour today (not a fixed 9:00, which is often already past); clamp to the grid.
+      schedule(id, k0, Math.min(H1 - 1, Math.max(H0, Math.ceil(nowHour()))));
       toast(`${t.scheduled}`);
     } else {
       unschedule(id);
@@ -271,45 +298,78 @@ function KanbanView({ filter, areaFilter }: { filter: Filter; areaFilter: string
 // ---------- Main CalendarView ----------
 export function CalendarView() {
   const { t, L, lang } = useT();
-  const { tasks, goals, habits, blocks, areas, schedule, unschedule, moveBlock, toggleTask, addTask } = useMinka();
+  const { tasks, goals, habits, blocks, areas, schedule, toggleTask } = useMinka();
   const toast = useUI((s) => s.showToast);
   const openQA = useUI((s) => s.openQuickAdd);
-  const [view, setView] = useState<CalView>("week");
+  const [view, setView] = useState<CalView>(() => (typeof window !== "undefined" && window.innerWidth < 700 ? "day" : "week"));
   const [offset, setOffset] = useState(0);
   const [pick, setPick] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [selBlock, setSelBlock] = useState<Block | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [areaFilter, setAreaFilter] = useState<string>("all");
-  const [draggingBlock, setDraggingBlock] = useState<string | null>(null);
   const [clickSlot, setClickSlot] = useState<{ date: string; hour: number; x: number; y: number } | null>(null);
+  // Pointer drag (mouse, pen and touch): move a block, or resize it from its bottom edge. Snaps to 15 minutes.
+  const [drag, setDrag] = useState<null | { id: string; mode: "move" | "resize"; x0: number; y0: number; s0: number; d0: number; date0?: string; s: number; d: number; date?: string; moved: boolean }>(null);
+  const setBlockTime = useMinka((s) => s.setBlockTime);
+  const startDrag = (e: React.PointerEvent, b: Block, mode: "move" | "resize") => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    setDrag({ id: b.id, mode, x0: e.clientX, y0: e.clientY, s0: b.s, d0: b.d, date0: b.date, s: b.s, d: b.d, date: b.date, moved: false });
+  };
+  // Follow the pointer on window, so re-layout under the pointer cannot interrupt the drag.
+  const dragRef = useRef(drag);
+  const justDragged = useRef(false); // the click the browser fires after a drag must not open "new event"
+  useEffect(() => { dragRef.current = drag; }, [drag]);
+  const dragging = !!drag;
+  useEffect(() => {
+    if (!dragging) return;
+    const move = (e: PointerEvent) => {
+      const g = dragRef.current; if (!g) return;
+      if (!g.moved && Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < 5) return;
+      const dh = Math.round(((e.clientY - g.y0) / HP) * 4) / 4;
+      if (g.mode === "resize") { setDrag({ ...g, d: Math.max(0.25, Math.min(H1 - g.s0, g.d0 + dh)), moved: true }); return; }
+      const col = (document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.classList.contains("day-col")) as HTMLElement | undefined);
+      setDrag({ ...g, s: Math.max(H0, Math.min(H1 - g.d0, g.s0 + dh)), date: g.date0 ? col?.dataset.date ?? g.date : undefined, moved: true });
+    };
+    const up = () => {
+      const g = dragRef.current; if (!g) return;
+      if (g.moved) { setBlockTime(g.id, g.s, g.d, g.date); toast(t.moveBlock); justDragged.current = true; setTimeout(() => { justDragged.current = false; }, 0); }
+      else { const b = useMinka.getState().blocks.find((x) => x.id === g.id); if (b) setSelBlock(b); }
+      setDrag(null);
+    };
+    const cancel = () => setDrag(null);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", cancel); };
+  }, [dragging, setBlockTime, toast, t.moveBlock]);
   const scroller = useRef<HTMLDivElement>(null);
   const d0 = today();
 
   useEffect(() => {
     if (scroller.current && (view === "day" || view === "week")) {
-      scroller.current.scrollTop = (7 - H0) * HP;
+      const h = offset === 0 ? Math.max(H0, Math.min(nowHour() - 1.5, H1 - 8)) : 7;
+      scroller.current.scrollTop = (h - H0) * HP;
     }
-  }, [view]);
+  }, [view, offset]);
 
   const hourAt = (e: React.MouseEvent | React.DragEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    return Math.min(H1 - 1, H0 + Math.round(((e.clientY - r.top) / HP) * 2) / 2);
+    return Math.min(H1 - 0.25, H0 + Math.floor(((e.clientY - r.top) / HP) * 4) / 4);
   };
 
-  const place = (id: string, date: string, hour: number) => {
+  const place = useMinka((s) => s.place);
+  const place_ = (id: string, date: string, hour: number) => {
     schedule(id, date, hour);
     setPick(null);
     toast(`${t.scheduled} · ${time(lang, hour)}`);
-    const b = blocks.find((x) => x.task === id);
-    if (b) scheduleBlockReminder(b.id, L(b.title), date, hour);
+    // Read the store after schedule(): the render's `blocks` does not have the new block yet.
+    const b = useMinka.getState().blocks.find((x) => x.task === id);
+    if (b) scheduleBlockReminder(b.id, L(b.title), t.blockSoonBody, date, hour);
   };
 
-  const placeBlock = (blockId: string, date: string, hour: number) => {
-    moveBlock(blockId, date, hour);
-    setDraggingBlock(null);
-    toast(t.moveBlock);
-  };
 
   let days: Date[] | null = null, label = "", hlabel = "";
   if (view === "week") {
@@ -372,11 +432,13 @@ export function CalendarView() {
           const k = key(d);
           const habs = dayHabits(d);
           const due = dueTasks(d);
+          const hrs = visibleBlocks(d).reduce((a, b) => a + b.d, 0);
           return (
             <div key={k} className={`cal-hd${+d === +d0 ? " is-today" : ""}`}>
               <div className="dn">{fmt(lang, d, { weekday: ds.length === 1 ? "long" : "short" })}</div>
               <div className="dd num"><span>{fmt(lang, d, { day: "numeric" })}</span></div>
               <div className="hd num">{hijriDay(d)} {hijri(lang, d, { month: "short" })}</div>
+              <div className="load" title={t.load(num(lang, hrs))}><i style={{ width: `${Math.min(100, (hrs / 12) * 100)}%` }} className={hrs > 10 ? "heavy" : ""} /></div>
               {habs.length > 0 && (
                 filter === "habits"
                   ? <div className="hd-chips">{habs.map((h) => <span key={h.id} className="hd-chip" style={{ background: `color-mix(in srgb,var(--c-${h.area}) 16%,transparent)`, color: `var(--c-${h.area})` }}>{L(h.name)}</span>)}</div>
@@ -396,13 +458,17 @@ export function CalendarView() {
         <div className="hours">{Array.from({ length: H1 - H0 }, (_, i) => <div key={i} className="hour-l">{i === 0 ? "" : time(lang, H0 + i)}</div>)}</div>
         {ds.map((d) => {
           const k = key(d), isT = +d === +d0;
-          const dayBlocks = visibleBlocks(d);
+          // While dragging, show the block where it will land.
+          const dayBlocks = visibleBlocks(d).map((b) => (drag?.id === b.id ? { ...b, s: drag.s, d: drag.d, date: drag.date ?? b.date } : b))
+            .filter((b) => !(drag?.id === b.id && drag.date && b.date && drag.date !== k && !b.dows));
+          if (drag?.date === k) { const g = blocks.find((b) => b.id === drag.id); if (g && g.date !== k && !dayBlocks.some((b) => b.id === g.id)) dayBlocks.push({ ...g, s: drag.s, d: drag.d, date: k }); }
+          const pt = place ? prayerTimes(d, place) : NOMINAL;
           return (
-            <div key={k} className={`day-col${isT ? " is-today" : ""}${pick ? " picking" : ""}${over === k ? " drop" : ""}`}
+            <div key={k} data-date={k} className={`day-col${isT ? " is-today" : ""}${pick ? " picking" : ""}${over === k ? " drop" : ""}`}
               style={{ height: (H1 - H0) * HP }}
               onClick={(e) => {
-                if ((e.target as HTMLElement).closest(".blk")) return;
-                if (pick) { place(pick, k, hourAt(e)); return; }
+                if (justDragged.current || (e.target as HTMLElement).closest(".blk")) return;
+                if (pick) { place_(pick, k, hourAt(e)); return; }
                 setClickSlot({ date: k, hour: hourAt(e), x: e.clientX, y: e.clientY });
               }}
               onDragOver={(e) => { e.preventDefault(); setOver(k); }}
@@ -410,33 +476,34 @@ export function CalendarView() {
               onDrop={(e) => {
                 e.preventDefault(); setOver(null);
                 const data = e.dataTransfer.getData("text/plain");
-                if (!data) return;
-                const h = hourAt(e);
-                if (data.startsWith("blk:")) {
-                  placeBlock(data.slice(4), k, h);
-                } else {
-                  place(data, k, h);
-                }
+                if (data) place_(data, k, hourAt(e));
               }}>
-              {dayBlocks.map((b) => {
-                const top = (Math.max(b.s, H0) - H0) * HP, ht = Math.max(22, b.d * HP - 3);
+              {PRAYER_LINES.map((pk) => pt[pk] >= H0 && (
+                <div key={pk} className="prayer-line" style={{ top: (pt[pk] - H0) * HP }} title={`${t.prayers[pk]} ${time(lang, pt[pk])}`}>
+                  {(ds.length === 1 || +d === +ds[0]) && <span>{t.prayers[pk]}</span>}
+                </div>
+              ))}
+              {[
+                // Long blocks (work hours, 4h+) are a band behind the day; short events share columns on top of it.
+                ...dayBlocks.filter((b) => b.id !== drag?.id && b.d >= SPAN_H).map((item) => ({ item, col: 0, cols: 1, span: true })),
+                ...layoutColumns(dayBlocks.filter((b) => b.id !== drag?.id && b.d < SPAN_H)).map((x) => ({ ...x, span: false })),
+                ...dayBlocks.filter((b) => b.id === drag?.id).map((item) => ({ item, col: 0, cols: 1, span: false })),
+              ].map(({ item: b, col, cols, span }) => {
+                const hasSpan = !span && dayBlocks.some((x) => x.d >= SPAN_H && x.id !== b.id && x.s < b.s + b.d && b.s < x.s + x.d);
+                const top = (Math.max(b.s, H0) - H0) * HP, ht = Math.max(20, b.d * HP - 3);
                 const task = b.task ? tasks.find((x) => x.id === b.task) : null;
                 const isDone = task?.done ?? false;
+                const dragging = drag?.id === b.id;
                 return (
                   <div key={b.id}
-                    className={`blk${b.task ? " task-blk" : ""}${isDone ? " blk-done" : ""}`}
-                    style={{ top, height: ht, ...cvar(b.area) }}
-                    draggable
-                    onDragStart={(e) => {
-                      if (b.task) {
-                        e.dataTransfer.setData("text/plain", b.task);
-                      } else {
-                        e.dataTransfer.setData("text/plain", "blk:" + b.id);
-                      }
-                      setDraggingBlock(b.id);
-                    }}
-                    onDragEnd={() => setDraggingBlock(null)}
-                    onClick={(e) => { e.stopPropagation(); setSelBlock(b); }}>
+                    className={`blk${b.task ? " task-blk" : ""}${isDone ? " blk-done" : ""}${dragging ? " dragging" : ""}${ht < 40 ? " short" : ""}${span ? " span" : ""}`}
+                    style={{ top, height: ht, ...cvar(b.area),
+                      ...(span ? { insetInlineStart: 3, width: "calc(100% - 6px)" }
+                        : { insetInlineStart: `calc(${hasSpan ? 16 : 3}px + (100% - ${hasSpan ? 19 : 6}px) * ${col / cols})`, width: `calc((100% - ${hasSpan ? 19 : 6}px) / ${cols} - ${cols > 1 ? 2 : 0}px)` }) }}
+                    onPointerDown={(e) => { if (!(e.target as HTMLElement).closest("button,.blk-resize")) startDrag(e, b, "move"); }}
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => { if (e.key === "Enter") setSelBlock(b); }}
+                    tabIndex={0} role="button" aria-label={`${L(b.title)} ${time(lang, b.s)} – ${time(lang, b.s + b.d)}`}>
                     {task && (
                       <button className="blk-done-btn" onClick={(e) => { e.stopPropagation(); toggleTask(task.id); }}
                         aria-label={isDone ? t.markUndone : t.markDone}>
@@ -444,12 +511,13 @@ export function CalendarView() {
                       </button>
                     )}
                     <b>{L(b.title)}</b>
-                    {ht > 34 && <span className="num">{time(lang, b.s)} – {time(lang, b.s + b.d)}</span>}
-                    {b.task && <button className="x" onClick={(e) => { e.stopPropagation(); unschedule(b.task!); }} aria-label={t.unschedule}><Icon name="x" /></button>}
+                    {ht >= 40 && <span className="num">{time(lang, b.s)} – {time(lang, b.s + b.d)}</span>}
+                    <div className="blk-resize" title={t.resizeHint}
+                      onPointerDown={(e) => startDrag(e, b, "resize")} onClick={(e) => e.stopPropagation()} />
                   </div>
                 );
               })}
-              {isT && nh >= H0 && <div className="now-line" style={{ top: (nh - H0) * HP }} />}
+              {isT && nh >= H0 && <div className="now-line" style={{ top: (nh - H0) * HP }}><span className="num">{time(lang, nh)}</span></div>}
             </div>
           );
         })}
@@ -466,10 +534,12 @@ export function CalendarView() {
       const bl = visibleBlocks(d).filter((b) => !(b.dows && b.dows.length === 7));
       cells.push(
         <button key={i} className={`m-cell${d.getMonth() !== m.getMonth() ? " out" : ""}${+d === +d0 ? " is-today" : ""}`}
+          style={{ "--dens": Math.min(1, bl.reduce((a, b) => a + b.d, 0) / 10) } as React.CSSProperties}
           onClick={() => { setView("day"); setOffset(daysBetween(d0, d)); }}>
           <div className="m-num"><b className="num">{fmt(lang, d, { day: "numeric" })}</b><small className="num">{hijriDay(d)}</small></div>
           {bl.slice(0, 2).map((b) => <span key={b.id} className="m-ev" style={cvar(b.area)}>{L(b.title)}</span>)}
           {bl.length > 2 && <span className="m-more num">{t.more2(num(lang, bl.length - 2))}</span>}
+          {bl.length > 0 && <span className="m-dots">{bl.slice(0, 6).map((b) => <i key={b.id} style={{ background: `var(--a-${b.area})` }} />)}</span>}
         </button>,
       );
     }

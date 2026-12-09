@@ -3,13 +3,14 @@ import { useRouter, usePathname } from "next/navigation";
 import { useState } from "react";
 import { AreaIcon, Bar, FlameCount, HabitButton } from "@/components/bits";
 import { Icon } from "@/components/icon";
-import { StatCard } from "@/components/stat-card";
+import { Bars, Donut, Metric, RingMeter, Spark } from "@/components/charts";
+import { countBy, habitDays, habitWeeks, weekdayRates } from "@/lib/series";
 import { addDays, DAY, fmt, key, num, weekStart } from "@/lib/dates";
 import { progress } from "@/lib/goals";
 import { bestStreak, isDone, isDue, rate, streak, target, totalDone, value } from "@/lib/habits";
 import { cvar, pct, today, useT } from "@/lib/use-t";
 import type { Habit } from "@/lib/types";
-import { useMinka, useUI } from "@/store/minka";
+import { useMinka, useUI, withUndo } from "@/store/minka";
 
 export function HabitListItem({ habit: h, selected }: { habit: Habit; selected?: boolean }) {
   const { t, L } = useT();
@@ -72,6 +73,9 @@ function HabitDetail({ habit: h }: { habit: Habit }) {
   const d = today();
   const g = goals.find((x) => x.id === h.goal);
   const freq = h.freq?.kind === "days" ? h.freq.days.map((x) => t.weekdaysShort[x]).join(lang === "ar" ? "، " : ", ") : t.daily;
+  const weeks = habitWeeks(h, logs, d, 12);
+  const byDay = weekdayRates(h, logs, d, 84);
+  const bestDay = Math.max(...byDay.map((x) => x ?? -1));
   const stats: [string, string][] = [
     [t.cur, num(lang, streak(logs, h, d))], [t.best, num(lang, bestStreak(logs, h, d))],
     [t.rate30, `${pct(rate(logs, h, d, 30))}%`], [t.total, num(lang, totalDone(logs, h))],
@@ -86,7 +90,23 @@ function HabitDetail({ habit: h }: { habit: Habit }) {
         </div>
         <HabitButton habit={h} />
       </div>
-      <div className="stats4">{stats.map(([l, v]) => <div className="stat-box" key={l}><div className="stat-label">{l}</div><div className="stat-value num">{v}</div></div>)}</div>
+      <div className="metrics" style={{ "--n": 4 } as React.CSSProperties}>{stats.map(([l, v]) => <Metric key={l} label={l} value={v} />)}</div>
+      <div className="habit-charts">
+        <div>
+          <div className="chart-title">{t.weeks12}</div>
+          <Bars height={84} max={1} label={t.weeks12} data={weeks.map((w, i) => ({
+            v: w.due ? w.rate : null, hi: i === weeks.length - 1, title: `${fmt(lang, w.start, { day: "numeric", month: "short" })}: ${w.done}/${w.due}`,
+            label: i % 3 === 2 || i === weeks.length - 1 ? fmt(lang, w.start, { day: "numeric", month: "numeric" }) : "",
+          }))} />
+        </div>
+        <div>
+          <div className="chart-title">{t.byWeekday}</div>
+          <Bars height={84} max={1} label={t.byWeekday} data={[6, 0, 1, 2, 3, 4, 5].map((wd) => ({
+            v: byDay[wd], hi: byDay[wd] !== null && byDay[wd] === bestDay, label: t.weekdayLetter[wd],
+            title: `${t.weekdaysShort[wd]}: ${byDay[wd] === null ? "—" : pct(byDay[wd]!) + "%"}`,
+          }))} />
+        </div>
+      </div>
       <div className="panel-head" style={{ marginTop: 20 }}><h2>{t.year}</h2></div>
       <Heatmap habit={h} />
       {g && (
@@ -101,7 +121,7 @@ function HabitDetail({ habit: h }: { habit: Habit }) {
       )}
       <div style={{ marginTop: 16, display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button className="btn ghost small" onClick={() => edit("habit", h.id)}><Icon name="pencil" />{t.edit}</button>
-        <button className="btn ghost small" style={{ color: "var(--danger)" }} onClick={() => (armed ? removeHabit(h.id) : setArmed(true))} onBlur={() => setArmed(false)}>
+        <button className="btn ghost small" style={{ color: "var(--danger)" }} onClick={() => (armed ? withUndo(t.deletedHabit, t.undo, () => removeHabit(h.id)) : setArmed(true))} onBlur={() => setArmed(false)}>
           <Icon name="trash" />{armed ? t.confirmDelete : t.archive}
         </button>
       </div>
@@ -110,21 +130,21 @@ function HabitDetail({ habit: h }: { habit: Habit }) {
 }
 
 export function HabitsView() {
-  const { t, lang } = useT();
-  const { habits, logs } = useMinka();
+  const { t, L, lang } = useT();
+  const { habits, logs, areas } = useMinka();
   const sel = useUI((s) => s.habitSel);
   const openQA = useUI((s) => s.openQuickAdd);
   const h = habits.find((x) => x.id === sel) ?? habits[0];
   const d = today();
-  const ar = lang === "ar";
 
   // Stats
-  const active = habits.length;
   const todayDue = habits.filter((x) => isDue(x, d));
   const todayDoneCount = todayDue.filter((x) => isDone(logs, x, d)).length;
-  const todayRate = todayDue.length ? Math.round((todayDoneCount / todayDue.length) * 100) : 0;
+  const todayRate = todayDue.length ? todayDoneCount / todayDue.length : 0;
   const topStreak = habits.length ? Math.max(...habits.map((x) => streak(logs, x, d))) : 0;
   const topBest = habits.length ? Math.max(...habits.map((x) => bestStreak(logs, x, d))) : 0;
+  const month = habitDays(habits, logs, d, 30);
+  const share = countBy(habits, (x) => x.area).map((c) => ({ ...c, color: `var(--a-${c.id})`, label: L(areas.find((a) => a.id === c.id)?.name) }));
 
   return (
     <>
@@ -133,12 +153,16 @@ export function HabitsView() {
         <button className="btn primary" onClick={() => openQA("habit")}><Icon name="plus" />{t.habit}</button>
       </header>
 
-      <div className="stat-cards">
-        <StatCard icon="repeat" label={ar ? "العادات النشطة" : "Active habits"} value={active} color="var(--accent)" />
-        <StatCard icon="circle-check-big" label={ar ? "إنجاز اليوم" : "Today's rate"} value={todayRate} sub="%" color="var(--c-faith)" />
-        <StatCard icon="flame" label={ar ? "أطول سلسلة حالية" : "Top streak"} value={topStreak} color="var(--c-health)" />
-        <StatCard icon="trophy" label={ar ? "أطول سلسلة على الإطلاق" : "Best streak ever"} value={topBest} color="var(--c-growth)" />
-      </div>
+      <section className="metrics" style={{ "--n": 4 } as React.CSSProperties}>
+        <Metric label={t.stActiveHabits} value={num(lang, habits.length)} foot={t.byArea}
+          chart={<Donut size={58} thickness={9} label={t.byArea} segments={share} />} />
+        <Metric label={t.stTodayRate} value={`${pct(todayRate)}%`} tone="var(--turq)"
+          chart={<RingMeter value={todayRate} size={58} label={`${pct(todayRate)}%`}><span className="num" style={{ fontSize: 13 }}>{num(lang, todayDoneCount)}/{num(lang, todayDue.length)}</span></RingMeter>} />
+        <Metric label={t.last30} value={`${pct(month.reduce((a, x) => a + x.rate, 0) / month.length)}%`} unit={t.avg} tone="var(--lapis)"
+          chart={<Spark values={month.map((x) => x.rate)} max={1} label={t.last30} />} />
+        <Metric label={t.stTopStreak} value={num(lang, topStreak)} tone="var(--gold)" foot={`${t.stBestStreak}: ${num(lang, topBest)}`}
+          chart={<RingMeter value={topBest ? topStreak / topBest : 0} size={58} color="var(--gold)" label={`${topStreak}/${topBest}`}><Icon name="flame" /></RingMeter>} />
+      </section>
 
       {h ? (
         <div className="habits-layout">

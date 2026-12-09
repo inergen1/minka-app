@@ -6,7 +6,7 @@ import { useT } from "@/lib/use-t";
 import { supabase } from "@/lib/supabase";
 
 export default function AuthPage() {
-  const { t, lang } = useT();
+  const { lang } = useT();
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
@@ -16,6 +16,7 @@ export default function AuthPage() {
   const [done, setDone] = useState(false);
 
   const submit = async () => {
+    if (!supabase) return;
     setError("");
     setLoading(true);
     try {
@@ -34,6 +35,16 @@ export default function AuthPage() {
   };
 
   const ar = lang === "ar";
+
+  if (!supabase) return (
+    <div className="auth-wrap">
+      <div className="auth-card">
+        <h2 className="auth-title">{ar ? "الحسابات غير مفعّلة" : "Accounts are not enabled"}</h2>
+        <p className="auth-sub">{ar ? "هذه النسخة تحفظ بياناتك على هذا الجهاز فقط." : "This build keeps your data on this device only."}</p>
+        <button className="btn primary" style={{ width: "100%", marginTop: 16 }} onClick={() => router.replace("/today")}>{ar ? "متابعة" : "Continue"}</button>
+      </div>
+    </div>
+  );
 
   if (done) return (
     <div className="auth-wrap">
@@ -80,7 +91,7 @@ export default function AuthPage() {
         </button>
 
         <button className="auth-skip" onClick={() => router.replace("/today")}>
-          <Icon name="arrow-left" />{ar ? "تخطّ، استمر بدون حساب" : "Skip, continue without account"}
+          <Icon name={ar ? "arrow-left" : "arrow-right"} />{ar ? "تخطّ، استمر بدون حساب" : "Skip, continue without account"}
         </button>
       </div>
     </div>

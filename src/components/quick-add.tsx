@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { addDays, key } from "@/lib/dates";
 import { today, useT } from "@/lib/use-t";
 import type { Habit, Slot } from "@/lib/types";
-import { useMinka, useUI } from "@/store/minka";
+import { useMinka, useUI, withUndo } from "@/store/minka";
 import { ICON_CHOICES, Icon } from "./icon";
 
 const SLOTS: Slot[] = ["fajr", "morning", "dhuhr", "asr", "maghrib", "night", "anytime"];
@@ -18,7 +18,7 @@ export function QuickAdd() {
   const open = useUI((s) => s.openQuickAdd);
   const close = useUI((s) => s.closeQuickAdd);
   const toast = useUI((s) => s.showToast);
-  const { areas, habits, goals, tasks, blocks, addHabit, addGoal, addTask, updateHabit, updateGoal, updateTask, removeTask, schedule, unschedule } = useMinka();
+  const { areas, habits, goals, tasks, blocks, addHabit, addGoal, addTask, updateHabit, updateGoal, updateTask, removeTask, schedule } = useMinka();
   const eh = tab === "habit" ? habits.find((h) => h.id === editId) : undefined;
   const eg = tab === "goal" ? goals.find((g) => g.id === editId) : undefined;
   const et = tab === "task" ? tasks.find((x) => x.id === editId) : undefined;
@@ -42,7 +42,8 @@ export function QuickAdd() {
     const name = s("name");
     if (!name) return nameRef.current?.focus();
     // When editing, only the current language's text changes.
-    const txt = (v: string, old?: { ar: string; en: string } | null) => (old ? { ...old, [lang]: v } : { ar: v, en: v });
+    // New text is stored in the current language only; the display falls back to the other language when empty.
+    const txt = (v: string, old?: { ar: string; en: string } | null) => ({ ...(old ?? { ar: "", en: "" }), [lang]: v });
     const title = txt(name, eh?.name ?? eg?.title ?? et?.title);
     let note = editing ? t.saved : t.added;
     if (tab === "habit") {
@@ -150,7 +151,7 @@ export function QuickAdd() {
             {areaSel}
             <div className="field"><label htmlFor="f-due">{t.dueDate}</label><input id="f-due" name="due" type="date" defaultValue={et ? et.due ?? "" : key(today())} /></div>
             {/* Scheduling — optional */}
-            <div className="field"><label htmlFor="f-sched-date">{t.schedOn} <span className="field-optional">{t.none === "بدون" ? "(اختياري)" : "(optional)"}</span></label>
+            <div className="field"><label htmlFor="f-sched-date">{t.schedOn} <span className="field-optional">{t.optional}</span></label>
               <input id="f-sched-date" name="schedDate" type="date" defaultValue={et ? (blocks.find((b) => b.task === et.id)?.date ?? "") : ""} /></div>
             <div className="field"><label htmlFor="f-sched-time">{t.schedTime}</label>
               <input id="f-sched-time" name="schedTime" type="time" defaultValue={(() => { const b = et ? blocks.find((x) => x.task === et.id) : null; if (!b) return "09:00"; const h = Math.floor(b.s), m = Math.round((b.s % 1) * 60); return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}`; })()} /></div>
@@ -158,7 +159,7 @@ export function QuickAdd() {
         </div>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
           {et && <button type="button" className="btn ghost" style={{ color: "var(--danger)", marginInlineEnd: "auto" }}
-            onClick={() => { if (!armed) return setArmed(true); removeTask(et.id); close(); }} onBlur={() => setArmed(false)}>
+            onClick={() => { if (!armed) return setArmed(true); close(); withUndo(t.deletedTask, t.undo, () => removeTask(et.id)); }} onBlur={() => setArmed(false)}>
             <Icon name="trash" />{armed ? t.confirmDelete : t.deleteTask}</button>}
           <button type="button" className="btn ghost" onClick={close}>{t.cancel}</button>
           <button type="submit" className="btn primary">{t.save}</button>

@@ -2,28 +2,26 @@
 import { useState } from "react";
 import { Icon } from "@/components/icon";
 import { cvar, today, useT } from "@/lib/use-t";
-import { useMinka, useUI } from "@/store/minka";
+import { useMinka, useUI, withUndo } from "@/store/minka";
+import { key } from "@/lib/dates";
+import { isOverdue, taskStats } from "@/lib/tasks";
 import type { Task } from "@/lib/types";
-import { StatCard } from "@/components/stat-card";
+import { Bars, Metric, RingMeter, ShareBar } from "@/components/charts";
+import { countBy, tasksDoneDays } from "@/lib/series";
+import { taskArea } from "@/lib/goals";
+import { num } from "@/lib/dates";
 
 type View = "table" | "list" | "board";
 
-function useTaskStats() {
-  const tasks = useMinka((s) => s.tasks);
-  const d = today().toISOString().slice(0, 10);
-  const total = tasks.length;
-  const done = tasks.filter((t) => t.done).length;
-  const dueToday = tasks.filter((t) => !t.done && t.due === d).length;
-  const overdue = tasks.filter((t) => !t.done && t.due && t.due < d).length;
-  return { total, done, dueToday, overdue, pct: total ? Math.round((done / total) * 100) : 0 };
-}
+/** Today's date as a local yyyy-mm-dd key (never toISOString: that is UTC and is yesterday before 3am in Riyadh). */
+const todayKey = () => key(today());
 
 // ── Table view ──────────────────────────────────────────────
 function TableView({ tasks }: { tasks: Task[] }) {
-  const { t, L, lang } = useT();
+  const { t, L } = useT();
   const { goals, areas, toggleTask, removeTask } = useMinka();
   const edit = useUI((s) => s.openQuickAdd);
-  const d = today().toISOString().slice(0, 10);
+  const d = todayKey();
 
   return (
     <div className="tasks-table-wrap">
@@ -31,11 +29,11 @@ function TableView({ tasks }: { tasks: Task[] }) {
         <thead>
           <tr>
             <th style={{ width: 36 }} />
-            <th>{lang === "ar" ? "المهمة" : "Task"}</th>
-            <th>{lang === "ar" ? "الجانب" : "Area"}</th>
-            <th>{lang === "ar" ? "الهدف" : "Goal"}</th>
-            <th>{lang === "ar" ? "الاستحقاق" : "Due"}</th>
-            <th style={{ width: 80 }}>{lang === "ar" ? "الحالة" : "Status"}</th>
+            <th>{t.colTask}</th>
+            <th>{t.colArea}</th>
+            <th>{t.colGoal}</th>
+            <th>{t.colDue}</th>
+            <th style={{ width: 80 }}>{t.colStatus}</th>
             <th style={{ width: 64 }} />
           </tr>
         </thead>
@@ -44,11 +42,11 @@ function TableView({ tasks }: { tasks: Task[] }) {
             const goal = goals.find((g) => g.id === task.goal);
             const areaId = task.area ?? goal?.area;
             const area = areas.find((a) => a.id === areaId);
-            const overdue = !task.done && task.due && task.due < d;
+            const overdue = isOverdue(task, d);
             return (
               <tr key={task.id} className={task.done ? "row-done" : overdue ? "row-overdue" : ""} style={cvar(areaId ?? "")}>
                 <td>
-                  <button className={`task-check${task.done ? " checked" : ""}`} onClick={() => toggleTask(task.id)} aria-label={task.done ? "Mark undone" : "Mark done"}>
+                  <button className={`task-check${task.done ? " checked" : ""}`} onClick={() => toggleTask(task.id)} aria-label={task.done ? t.markUndone : t.markDone}>
                     {task.done && <Icon name="check" />}
                   </button>
                 </td>
@@ -60,12 +58,12 @@ function TableView({ tasks }: { tasks: Task[] }) {
                 </td>
                 <td>
                   <span className={`status-chip ${task.done ? "done" : overdue ? "overdue" : "pending"}`}>
-                    {task.done ? (lang === "ar" ? "منجز" : "Done") : overdue ? (lang === "ar" ? "متأخر" : "Late") : (lang === "ar" ? "معلق" : "Pending")}
+                    {task.done ? t.statusDone : overdue ? t.statusLate : t.statusPending}
                   </span>
                 </td>
-                <td>
-                  <button className="icon-btn small" onClick={() => edit("task", task.id)} aria-label="Edit"><Icon name="pencil" /></button>
-                  <button className="icon-btn small danger" onClick={() => removeTask(task.id)} aria-label="Delete"><Icon name="trash-2" /></button>
+                <td className="row-actions">
+                  <button className="icon-btn small" onClick={() => edit("task", task.id)} aria-label={t.edit}><Icon name="pencil" /></button>
+                  <button className="icon-btn small danger" aria-label={t.delete} onClick={() => withUndo(t.deletedTask, t.undo, () => removeTask(task.id))}><Icon name="trash-2" /></button>
                 </td>
               </tr>
             );
@@ -78,10 +76,10 @@ function TableView({ tasks }: { tasks: Task[] }) {
 
 // ── List view ────────────────────────────────────────────────
 function ListView({ tasks }: { tasks: Task[] }) {
-  const { L } = useT();
+  const { t, L } = useT();
   const { goals, areas, toggleTask, removeTask } = useMinka();
   const edit = useUI((s) => s.openQuickAdd);
-  const d = today().toISOString().slice(0, 10);
+  const d = todayKey();
 
   // Group by area
   const grouped: Record<string, Task[]> = {};
@@ -101,10 +99,10 @@ function ListView({ tasks }: { tasks: Task[] }) {
               <span className="dot" />{area ? L(area.name) : "—"}
             </div>
             {list.map((task) => {
-              const overdue = !task.done && task.due && task.due < d;
+              const overdue = isOverdue(task, d);
               return (
                 <div key={task.id} className={`task-list-row${task.done ? " done" : overdue ? " overdue" : ""}`} style={cvar(areaId)}>
-                  <button className={`task-check${task.done ? " checked" : ""}`} onClick={() => toggleTask(task.id)}>
+                  <button className={`task-check${task.done ? " checked" : ""}`} onClick={() => toggleTask(task.id)} aria-label={task.done ? t.markUndone : t.markDone}>
                     {task.done && <Icon name="check" />}
                   </button>
                   <div className="task-list-body">
@@ -112,8 +110,8 @@ function ListView({ tasks }: { tasks: Task[] }) {
                     {task.due && <span className={`task-list-due small${overdue ? " overdue-text" : ""}`}>{task.due}</span>}
                   </div>
                   <div className="task-list-actions">
-                    <button className="icon-btn small" onClick={() => edit("task", task.id)}><Icon name="pencil" /></button>
-                    <button className="icon-btn small danger" onClick={() => removeTask(task.id)}><Icon name="trash-2" /></button>
+                    <button className="icon-btn small" onClick={() => edit("task", task.id)} aria-label={t.edit}><Icon name="pencil" /></button>
+                    <button className="icon-btn small danger" aria-label={t.delete} onClick={() => withUndo(t.deletedTask, t.undo, () => removeTask(task.id))}><Icon name="trash-2" /></button>
                   </div>
                 </div>
               );
@@ -127,9 +125,9 @@ function ListView({ tasks }: { tasks: Task[] }) {
 
 // ── Board / Kanban view ──────────────────────────────────────
 function BoardView({ tasks }: { tasks: Task[] }) {
-  const { t, L, lang } = useT();
+  const { t, L } = useT();
   const { goals, areas, toggleTask } = useMinka();
-  const d = today().toISOString().slice(0, 10);
+  const d = todayKey();
 
   const backlog = tasks.filter((t) => !t.done && (!t.due || t.due > d));
   const todayTasks = tasks.filter((t) => !t.done && t.due && t.due <= d);
@@ -148,14 +146,14 @@ function BoardView({ tasks }: { tasks: Task[] }) {
               <div className="board-card-foot">
                 {area && <span className="tag" style={cvar(areaId ?? "")}>{L(area.name)}</span>}
                 {task.due && <span className="board-card-due small">{task.due}</span>}
-                <button className={`task-check small${task.done ? " checked" : ""}`} onClick={() => toggleTask(task.id)}>
+                <button className={`task-check small${task.done ? " checked" : ""}`} onClick={() => toggleTask(task.id)} aria-label={task.done ? t.markUndone : t.markDone}>
                   {task.done && <Icon name="check" />}
                 </button>
               </div>
             </div>
           );
         })}
-        {items.length === 0 && <div className="board-empty">{lang === "ar" ? "لا مهام هنا" : "Nothing here"}</div>}
+        {items.length === 0 && <div className="board-empty">{t.nothingHere}</div>}
       </div>
     </div>
   );
@@ -177,8 +175,10 @@ export function TasksView() {
   const [view, setView] = useState<View>("table");
   const [filter, setFilter] = useState<"all" | "pending" | "done">("all");
   const [areaFilter, setAreaFilter] = useState<string>("all");
-  const stats = useTaskStats();
-  const d = today().toISOString().slice(0, 10);
+  const stats = taskStats(tasks, todayKey());
+  const days14 = tasksDoneDays(tasks, today(), 14);
+  const open = tasks.filter((x) => !x.done);
+  const openByArea = countBy(open, (x) => taskArea(x, goals)).map((c) => ({ ...c, color: `var(--a-${c.id})`, label: L(areas.find((a) => a.id === c.id)?.name) || c.id }));
 
   const filtered = tasks.filter((task) => {
     if (filter === "pending") return !task.done;
@@ -190,25 +190,25 @@ export function TasksView() {
     return aId === areaFilter;
   });
 
-  const ar = lang === "ar";
-
   return (
     <div className="page-tasks">
       <div className="page-hd">
         <div>
-          <h1 className="page-title">{ar ? "المهام" : "Tasks"}</h1>
-          <p className="page-sub">{ar ? "كل مهامك في مكان واحد — جدول، قائمة، أو لوحة كانبان." : "All your tasks in one place — table, list, or kanban board."}</p>
+          <h1 className="page-title">{t.nav.tasks}</h1>
+          <p className="page-sub">{t.tasksSub}</p>
         </div>
         <button className="btn primary" onClick={() => openAdd("task")}><Icon name="plus" />{t.add}</button>
       </div>
 
       {/* Stats cards */}
-      <div className="stat-cards">
-        <StatCard icon="list-checks" label={ar ? "إجمالي المهام" : "Total tasks"} value={stats.total} color="var(--accent)" />
-        <StatCard icon="circle-check-big" label={ar ? "مكتمل" : "Completed"} value={stats.done} sub={`${stats.pct}%`} color="var(--c-growth)" />
-        <StatCard icon="calendar-clock" label={ar ? "مستحق اليوم" : "Due today"} value={stats.dueToday} color="var(--c-work)" />
-        <StatCard icon="alarm-clock" label={ar ? "متأخر" : "Overdue"} value={stats.overdue} color="var(--danger)" />
-      </div>
+      <section className="metrics" style={{ "--n": 3 } as React.CSSProperties}>
+        <Metric label={t.stCompleted} value={`${stats.pct}%`} tone="var(--turq)" foot={`${num(lang, stats.done)} / ${num(lang, stats.total)}`}
+          chart={<RingMeter value={stats.pct / 100} size={58} label={`${stats.pct}%`} />} />
+        <Metric label={t.doneDaily} value={num(lang, days14.reduce((a, x) => a + x.value, 0))} unit={t.last14} tone="var(--lapis)"
+          chart={<Bars height={48} showLabels={false} label={t.doneDaily} data={days14.map((x, i) => ({ v: x.value, hi: i === days14.length - 1, title: `${x.key}: ${x.value}` }))} />} />
+        <Metric label={`${t.stDueToday} · ${t.stOverdue}`} value={<>{num(lang, stats.dueToday)}<span className="metric-sep">/</span><span style={{ color: stats.overdue ? "var(--danger)" : undefined }}>{num(lang, stats.overdue)}</span></>}
+          foot={open.length ? <ShareBar label={t.byArea} segments={openByArea} /> : null} />
+      </section>
 
       {/* Controls */}
       <div className="view-bar">
@@ -216,7 +216,7 @@ export function TasksView() {
           {(["table", "list", "board"] as View[]).map((v) => (
             <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>
               <Icon name={v === "table" ? "table-2" : v === "list" ? "list" : "layout-dashboard"} />
-              <span>{v === "table" ? (ar ? "جدول" : "Table") : v === "list" ? (ar ? "قائمة" : "List") : (ar ? "لوحة" : "Board")}</span>
+              <span>{v === "table" ? t.tableView : v === "list" ? t.listView : t.kanban}</span>
             </button>
           ))}
         </div>
@@ -227,14 +227,14 @@ export function TasksView() {
           </select>
           {(["all", "pending", "done"] as const).map((f) => (
             <button key={f} className={`chip-btn${filter === f ? " active" : ""}`} onClick={() => setFilter(f)}>
-              {f === "all" ? (ar ? "الكل" : "All") : f === "pending" ? (ar ? "معلق" : "Pending") : (ar ? "منجز" : "Done")}
+              {f === "all" ? t.all : f === "pending" ? t.fPending : t.fDone}
             </button>
           ))}
         </div>
       </div>
 
       {filtered.length === 0 ? (
-        <div className="empty-state"><Icon name="inbox" /><p>{ar ? "لا مهام هنا." : "No tasks here."}</p></div>
+        <div className="empty-state"><Icon name="inbox" /><p>{t.nothingHere}</p></div>
       ) : view === "table" ? (
         <TableView tasks={filtered} />
       ) : view === "list" ? (

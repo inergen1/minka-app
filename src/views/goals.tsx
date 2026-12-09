@@ -2,12 +2,12 @@
 import { useState } from "react";
 import { TaskRow } from "@/components/bits";
 import { Icon } from "@/components/icon";
-import { StatCard } from "@/components/stat-card";
-import { fmt, num, parse } from "@/lib/dates";
-import { progress } from "@/lib/goals";
+import { Donut, Metric, RingMeter } from "@/components/charts";
+import { fmt, key, num, parse } from "@/lib/dates";
+import { areaProgress, goalStats, progress } from "@/lib/goals";
 import { cvar, pct, today, useT } from "@/lib/use-t";
 import type { Goal } from "@/lib/types";
-import { useMinka, useUI } from "@/store/minka";
+import { useMinka, useUI, withUndo } from "@/store/minka";
 
 // ---------- GoalNode (tree view - unchanged) ----------
 export function GoalNode({ goal: g, depth, defaultOpen = false }: { goal: Goal; depth: number; defaultOpen?: boolean }) {
@@ -38,7 +38,9 @@ export function GoalNode({ goal: g, depth, defaultOpen = false }: { goal: Goal; 
                 </span>)}
           </div>
         </div>
-        <div className="goal-prog"><div className="bar"><span style={{ width: `${pct(p)}%` }} /></div><b>{pct(p)}%</b></div>
+        <RingMeter value={p} size={depth === 0 ? 48 : 38} thickness={depth === 0 ? 6 : 5} label={`${pct(p)}%`}>
+          <span className="num" style={{ fontSize: depth === 0 ? 12.5 : 11 }}>{pct(p)}%</span>
+        </RingMeter>
       </div>
       {open && <>
         {g.why && L(g.why) && <p className="goal-why"><Icon name="quote" /><span>{L(g.why)}</span></p>}
@@ -52,7 +54,7 @@ export function GoalNode({ goal: g, depth, defaultOpen = false }: { goal: Goal; 
             </span>
           )}
           <button className="btn ghost small" onClick={() => edit("goal", g.id)}><Icon name="pencil" />{t.edit}</button>
-          <button className="btn ghost small" style={{ color: "var(--danger)" }} onClick={() => (armed ? removeGoal(g.id) : setArmed(true))} onBlur={() => setArmed(false)}>
+          <button className="btn ghost small" style={{ color: "var(--danger)" }} onClick={() => (armed ? withUndo(t.deletedGoal, t.undo, () => removeGoal(g.id)) : setArmed(true))} onBlur={() => setArmed(false)}>
             <Icon name="trash" />{armed ? t.confirmDelete : t.deleteGoal}
           </button>
         </div>
@@ -143,7 +145,7 @@ function GoalCard({ goal: g }: { goal: Goal }) {
           )}
           <div className="goal-actions" style={{ margin: 0, paddingTop: 8 }}>
             <button className="btn ghost small" onClick={() => edit("goal", g.id)}><Icon name="pencil" />{t.edit}</button>
-            <button className="btn ghost small" style={{ color: "var(--danger)" }} onClick={() => (armed ? removeGoal(g.id) : setArmed(true))} onBlur={() => setArmed(false)}>
+            <button className="btn ghost small" style={{ color: "var(--danger)" }} onClick={() => (armed ? withUndo(t.deletedGoal, t.undo, () => removeGoal(g.id)) : setArmed(true))} onBlur={() => setArmed(false)}>
               <Icon name="trash" />{armed ? t.confirmDelete : t.deleteGoal}
             </button>
           </div>
@@ -155,20 +157,20 @@ function GoalCard({ goal: g }: { goal: Goal }) {
 
 // ---------- Table view (replaces list) ----------
 function GoalTableView({ goals: gs }: { goals: Goal[] }) {
-  const { t, L, lang } = useT();
-  const { goals: allGoals, tasks, areas, updateMetric, removeGoal } = useMinka();
+  const { t, L } = useT();
+  const { goals: allGoals, tasks, areas, removeGoal } = useMinka();
   const edit = useUI((s) => s.openQuickAdd);
-  const d = today();
+  const dk = key(today());
   return (
     <div className="tasks-table-wrap">
       <table className="tasks-table">
         <thead>
           <tr>
-            <th>{lang === "ar" ? "الهدف" : "Goal"}</th>
-            <th>{lang === "ar" ? "الجانب" : "Area"}</th>
-            <th>{lang === "ar" ? "المدى" : "Horizon"}</th>
-            <th>{lang === "ar" ? "الاستحقاق" : "Due"}</th>
-            <th>{lang === "ar" ? "التقدم" : "Progress"}</th>
+            <th>{t.colGoal}</th>
+            <th>{t.colArea}</th>
+            <th>{t.colHorizon}</th>
+            <th>{t.colDue}</th>
+            <th>{t.colProgress}</th>
             <th style={{ width: 80 }} />
           </tr>
         </thead>
@@ -176,7 +178,7 @@ function GoalTableView({ goals: gs }: { goals: Goal[] }) {
           {gs.map((g) => {
             const area = areas.find((a) => a.id === g.area);
             const p = progress(g, allGoals, tasks);
-            const overdue = parse(g.due) < d;
+            const overdue = g.due < dk && p < 1;
             return (
               <tr key={g.id} className={overdue ? "row-overdue" : ""} style={cvar(g.area)}>
                 <td className="task-title-cell"><span className="dot" /><span>{L(g.title)}</span></td>
@@ -189,9 +191,9 @@ function GoalTableView({ goals: gs }: { goals: Goal[] }) {
                     <b className="num">{pct(p)}%</b>
                   </div>
                 </td>
-                <td>
-                  <button className="icon-btn small" onClick={() => edit("goal", g.id)}><Icon name="pencil" /></button>
-                  <button className="icon-btn small danger" onClick={() => removeGoal(g.id)}><Icon name="trash-2" /></button>
+                <td className="row-actions">
+                  <button className="icon-btn small" onClick={() => edit("goal", g.id)} aria-label={t.edit}><Icon name="pencil" /></button>
+                  <button className="icon-btn small danger" aria-label={t.delete} onClick={() => withUndo(t.deletedGoal, t.undo, () => removeGoal(g.id))}><Icon name="trash-2" /></button>
                 </td>
               </tr>
             );
@@ -254,14 +256,7 @@ export function GoalsView() {
   const [view, setView] = useState<"tree" | "timeline" | "table" | "kanban">("tree");
   const [area, setArea] = useState("all");
   const gs = goals.filter((g) => !g.parent && (area === "all" || g.area === area));
-  const d = today();
-  const ar = lang === "ar";
-
-  // Stats
-  const totalGoals = goals.filter((g) => !g.parent).length;
-  const completedGoals = goals.filter((g) => !g.parent && progress(g, goals, tasks) === 100).length;
-  const overdueGoals = goals.filter((g) => !g.parent && parse(g.due) < d && progress(g, goals, tasks) < 100).length;
-  const avgPct = totalGoals ? Math.round(goals.filter((g) => !g.parent).reduce((s, g) => s + progress(g, goals, tasks), 0) / totalGoals) : 0;
+  const st = goalStats(goals, tasks, key(today()));
 
   return (
     <>
@@ -270,12 +265,26 @@ export function GoalsView() {
         <button className="btn primary" onClick={() => openQA("goal")}><Icon name="plus" />{t.goal}</button>
       </header>
 
-      <div className="stat-cards">
-        <StatCard icon="flag" label={ar ? "إجمالي الأهداف" : "Total goals"} value={totalGoals} color="var(--accent)" />
-        <StatCard icon="check-circle-2" label={ar ? "مكتملة" : "Completed"} value={completedGoals} color="var(--c-growth)" />
-        <StatCard icon="trending-up" label={ar ? "متوسط التقدم" : "Avg progress"} value={avgPct} sub="%" color="var(--c-work)" />
-        <StatCard icon="alarm-clock" label={ar ? "متأخرة" : "Overdue"} value={overdueGoals} color="var(--danger)" />
-      </div>
+      <section className="metrics" style={{ "--n": 3 } as React.CSSProperties}>
+        <Metric label={t.status} value={num(lang, st.total)} unit={t.stTotalGoals}
+          chart={<Donut size={64} thickness={10} label={t.status} segments={[
+            { id: "done", value: st.completed, color: "var(--turq)", label: t.stCompleted },
+            { id: "prog", value: st.total - st.completed - st.overdue - st.notStarted, color: "var(--lapis)", label: t.inProgress },
+            { id: "new", value: st.notStarted, color: "var(--line-2)", label: t.notStarted },
+            { id: "late", value: st.overdue, color: "var(--danger)", label: t.stOverdue },
+          ]} />}
+          foot={<span className="legend-inline">
+            <span><i style={{ background: "var(--turq)" }} />{t.stCompleted} {num(lang, st.completed)}</span>
+            <span><i style={{ background: "var(--lapis)" }} />{t.inProgress} {num(lang, st.total - st.completed - st.overdue - st.notStarted)}</span>
+            <span><i style={{ background: "var(--danger)" }} />{t.stOverdue} {num(lang, st.overdue)}</span>
+          </span>} />
+        <Metric label={t.stAvgProgress} value={`${st.avgPct}%`} tone="var(--lapis)"
+          chart={<RingMeter value={st.avgPct / 100} size={64} label={`${st.avgPct}%`} color="var(--lapis)" />} />
+        <Metric label={t.byArea} value="" chart={null}
+          foot={<div className="area-prog">{areas.filter((a) => goals.some((g) => !g.parent && g.area === a.id)).map((a) => (
+            <div key={a.id} style={cvar(a.id)}><span>{L(a.name)}</span><div className="bar"><span style={{ width: `${pct(areaProgress(a.id, goals, tasks))}%` }} /></div><b className="num">{pct(areaProgress(a.id, goals, tasks))}%</b></div>
+          ))}</div>} />
+      </section>
 
       <div className="toolbar">
         <div className="chips">
@@ -287,7 +296,7 @@ export function GoalsView() {
         <div className="seg" role="group">
           <button aria-pressed={view === "tree"} onClick={() => setView("tree")}>{t.tree}</button>
           <button aria-pressed={view === "timeline"} onClick={() => setView("timeline")}>{t.timeline}</button>
-          <button aria-pressed={view === "table"} onClick={() => setView("table")}>{ar ? "جدول" : "Table"}</button>
+          <button aria-pressed={view === "table"} onClick={() => setView("table")}>{t.tableView}</button>
           <button aria-pressed={view === "kanban"} onClick={() => setView("kanban")}>{t.goalsKanban}</button>
         </div>
       </div>

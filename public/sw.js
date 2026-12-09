@@ -1,7 +1,7 @@
 // Minka offline support: pages are network-first (fall back to the cached copy),
 // hashed build assets are cache-first. All user data lives in localStorage.
-const CACHE = "minka-v1";
-const PAGES = ["/today", "/areas", "/goals", "/habits", "/calendar", "/review"];
+const CACHE = "minka-v2";
+const PAGES = ["/today", "/areas", "/goals", "/habits", "/tasks", "/calendar", "/review"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll([...PAGES, "/manifest.webmanifest", "/icon-192.png"])).then(() => self.skipWaiting()));
@@ -44,6 +44,15 @@ self.addEventListener("fetch", (e) => {
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   e.waitUntil(
-    self.clients.matchAll({ type: "window" }).then((ws) => (ws[0] ? ws[0].focus() : self.clients.openWindow("/today"))),
+    self.clients.matchAll({ type: "window" }).then((ws) => (ws[0] ? ws[0].focus() : self.clients.openWindow((e.notification.data && e.notification.data.url) || "/today"))),
   );
+});
+
+// Web Push from the send-reminders function: show it even when no window is open.
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { title: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(d.title || "Minka", {
+    body: d.body || "", tag: d.tag, icon: "/icon-192.png", badge: "/icon-192.png", data: { url: d.url || "/today" },
+  }));
 });
