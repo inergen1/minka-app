@@ -57,6 +57,14 @@ Approved design prototype: https://claude.ai/artifact/UN75rfwhNvEiEwQ9kErpbT
 - Toasts no longer block what is under them (only the Undo button takes presses).
 - 46 tests; lint and tsc clean; build compiles (font stubbed locally); planner drag/resize/cross-day/modal checked with a scripted browser.
 
+## Done (2026-12-09, phase 3 — per-record sync, push)
+- Per-record sync (`lib/merge.ts`, tested): every record and habit-log entry has its own edit time, deletions leave tombstones (kept 120 days). Copies merge record by record, so edits to different records on different devices are all kept; the newer edit of the same record wins; a delete wins a tie. Every save is read → merge → write, and the app re-syncs when it returns to the foreground. Still one JSON column (`profiles.data`): no database change needed.
+- Sync tested end to end with a fake Supabase (`lib/sync.test.ts`): offline edits on two devices, deletions, backup before changes.
+- Push notifications with the app closed: reminder schedule built on the device (`lib/reminders.ts`, tested), `0003_push.sql` (subscriptions, reminders, `replace_push_reminders`), Edge Function `send-reminders` (Web Push, removes dead subscriptions), service worker shows pushes. Settings item appears once `NEXT_PUBLIC_VAPID_PUBLIC_KEY` is set. Setup steps in README. Not yet deployed: needs Minka's Supabase project and Vercel env.
+- 27 icon names used by screens were not registered and showed a generic dot; all registered now.
+- Table row actions sit on one line (rows were double height).
+- 57 tests; lint and tsc clean.
+
 ## Next
 1. Browser-check this run's changes (see above).
 2. Full onboarding flow for "start from scratch" (rate wheel → write vision per area → pick habit templates).

@@ -20,3 +20,25 @@ npm run build
 - Screens: `src/views/*` mounted by `src/app/<route>/page.tsx`.
 - Strings: `src/lib/i18n.ts` (ar + en). Hijri dates use `Intl` with the Umm al-Qura calendar.
 - Supabase: `0002_profile_data.sql` (JSON blob per profile) is what sync uses today; `0001_init.sql` is the relational schema planned for per-record sync.
+
+## Push notifications (reminders with the app closed)
+
+The app computes the next 7 days of reminders on the device (`src/lib/reminders.ts`) and stores them
+in `push_reminders`; the `send-reminders` Edge Function delivers the due ones with Web Push every minute.
+Until this is set up, the app keeps its in-page reminders and hides the "Turn on notifications" item.
+
+1. VAPID keys: `npx web-push generate-vapid-keys`
+2. Vercel env: `NEXT_PUBLIC_VAPID_PUBLIC_KEY=<public key>` (then redeploy)
+3. Database: apply `supabase/migrations/0003_push.sql`
+4. Function: `supabase functions deploy send-reminders --no-verify-jwt`
+   (it checks its own `CRON_SECRET` instead of a user token)
+5. Function secrets: `supabase secrets set VAPID_PUBLIC_KEY=… VAPID_PRIVATE_KEY=… VAPID_SUBJECT=mailto:you@example.com CRON_SECRET=<long random string>`
+6. Schedule it (SQL editor; needs the `pg_cron` and `pg_net` extensions):
+   ```sql
+   select cron.schedule('minka-send-reminders', '* * * * *', $$
+     select net.http_post(
+       url := 'https://<project-ref>.supabase.co/functions/v1/send-reminders',
+       headers := jsonb_build_object('Authorization', 'Bearer <CRON_SECRET>')
+     ) $$);
+   ```
+7. In the app: sign in → Settings → "Turn on notifications on this device" (on iPhone, from the Home Screen app).

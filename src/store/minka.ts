@@ -6,6 +6,7 @@ import { nextValue, value } from "@/lib/habits";
 import { blankAreas, sampleData } from "@/lib/seed";
 import type { Area, Block, Goal, Habit, Lang, Logs, Review, Task } from "@/lib/types";
 import type { Place } from "@/lib/sun";
+import { emptyMeta, track, type Meta } from "@/lib/merge";
 
 const uid = (p: string) =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -23,6 +24,8 @@ interface Data {
   blocks: Block[];
   logs: Logs;
   reviews: Review[];
+  /** Per-record edit times and deletion tombstones, for merging copies across devices. */
+  meta: Meta;
   /** Location for prayer times (kept on this device, not synced). */
   place: Place | null;
   /** ms timestamp of the last change to user data on this device (drives sync conflict resolution). */
@@ -61,7 +64,7 @@ interface Actions {
   saveReview: (r: Omit<Review, "week">) => void;
 }
 
-const empty: Data = { started: false, lang: "ar", theme: null, areas: [], habits: [], goals: [], tasks: [], blocks: [], logs: {}, reviews: [], updatedAt: 0, place: null };
+const empty: Data = { started: false, lang: "ar", theme: null, areas: [], habits: [], goals: [], tasks: [], blocks: [], logs: {}, reviews: [], updatedAt: 0, place: null, meta: emptyMeta() };
 
 export const useMinka = create<Data & Actions>()(
   persist(
@@ -161,11 +164,12 @@ export const useMinka = create<Data & Actions>()(
     }),
     {
       name: "minka",
-      version: 2,
+      version: 3,
       // v1 → v2: adds updatedAt (sync) and optional Task.completedAt. Older data stays valid.
       migrate: (persisted, version) => {
         const s = (persisted ?? {}) as Partial<Data>;
-        if (version < 2) return { ...s, updatedAt: s.updatedAt ?? 0, place: null } as Data & Actions;
+        // v2 → v3: per-record sync metadata (empty: existing records count as never edited).
+        if (version < 3) return { ...s, updatedAt: s.updatedAt ?? 0, place: s.place ?? null, meta: s.meta ?? emptyMeta() } as Data & Actions;
         return s as Data & Actions;
       },
     },
@@ -180,8 +184,12 @@ export function applyRemote(patch: Partial<Data>) {
 }
 
 useMinka.subscribe((s, prev) => {
-  if (applyingRemote || !useMinka.persist?.hasHydrated?.()) return;
-  if (DATA_KEYS.some((k) => s[k] !== prev[k])) useMinka.setState({ updatedAt: Date.now() });
+  // Skip only while saved data is being loaded (that is not an edit). Without persistence (tests) always track.
+  if (applyingRemote || (useMinka.persist && !useMinka.persist.hasHydrated())) return;
+  if (DATA_KEYS.some((k) => s[k] !== prev[k])) {
+    const now = Date.now();
+    useMinka.setState({ updatedAt: now, meta: track(prev, s, s.meta ?? emptyMeta(), now) });
+  }
 });
 
 /** Non-persisted UI state shared across screens. */

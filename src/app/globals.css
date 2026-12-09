@@ -867,3 +867,5 @@ h1,h2,h3,.page-title,.panel-head h2,.modal-head h2{font-family:var(--f-display);
 .dial-svg.compact .dial-slot text{font-size:15px}
 .dial-prayer .dial-lead{stroke:var(--line-2);stroke-width:1;stroke-dasharray:2 3}
 .dial-svg{max-height:292px}
+td.row-actions{white-space:nowrap;width:1%}
+td.row-actions .icon-btn{display:inline-grid;margin-inline-start:4px}

@@ -7,6 +7,7 @@ import { useT } from "@/lib/use-t";
 import { useMinka, useUI, withUndo } from "@/store/minka";
 import { parseBackup } from "@/lib/backup";
 import { hasBackup, restoreBackup } from "@/lib/sync";
+import { disablePush, enablePush, needsInstallForPush, pushAvailable, pushEnabled } from "@/lib/push";
 import { Icon } from "./icon";
 import { supabase } from "@/lib/supabase";
 import type { User } from "@supabase/supabase-js";
@@ -42,6 +43,17 @@ function SettingsMenu({ onClose }: { onClose: () => void }) {
   const reset = useMinka((s) => s.reset);
   const toast = useUI((s) => s.showToast);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [push, setPush] = useState<boolean | null>(null);
+  useEffect(() => { if (pushAvailable()) pushEnabled().then(setPush); }, []);
+  const togglePush = async () => {
+    try {
+      if (push) { await disablePush(); setPush(false); toast(t.pushOff); return; }
+      if (needsInstallForPush()) return toast(t.pushInstall);
+      const r = await enablePush();
+      setPush(r === "on");
+      toast(r === "on" ? t.pushOn : r === "denied" ? t.pushDenied : r === "signed-out" ? t.pushSignIn : t.pushUnavailable);
+    } catch { toast(t.syncError); }
+  };
   const importData = async (f: File) => {
     try {
       const parsed = parseBackup(await f.text());
@@ -69,6 +81,9 @@ function SettingsMenu({ onClose }: { onClose: () => void }) {
   return (
     <div className="menu" ref={ref} role="menu">
       <p>{t.localNote}</p>
+      {push !== null && (
+        <button role="menuitemcheckbox" aria-checked={push} onClick={togglePush}><Icon name={push ? "bell-ring" : "bell"} />{push ? t.pushDisable : t.pushEnable}</button>
+      )}
       <button role="menuitem" onClick={exportData}><Icon name="download" />{t.exportData}</button>
       <button role="menuitem" onClick={() => fileRef.current?.click()}><Icon name="upload" />{t.importData}</button>
       <input ref={fileRef} type="file" accept="application/json,.json" hidden

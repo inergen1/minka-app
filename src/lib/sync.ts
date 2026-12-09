@@ -1,105 +1,101 @@
 import { supabase } from "./supabase";
+import { emptyMeta, merge, sameData, type Doc } from "./merge";
 import { applyRemote, DATA_KEYS, useMinka } from "@/store/minka";
-
-type State = ReturnType<typeof useMinka.getState>;
-type DataKey = (typeof DATA_KEYS)[number];
-/** Serialisable slice of the store that we persist to Supabase. */
-export type Snapshot = Pick<State, DataKey | "updatedAt">;
+import { uploadSchedule } from "./push";
 
 const BACKUP_KEY = "minka-backup";
 
-function snapshot(): Snapshot {
+/** This device's copy, in the shape stored in profiles.data. */
+function localDoc(): Doc {
   const s = useMinka.getState();
-  return { ...(Object.fromEntries(DATA_KEYS.map((k) => [k, s[k]])) as Pick<State, DataKey>), updatedAt: s.updatedAt };
+  return { ...(Object.fromEntries(DATA_KEYS.map((k) => [k, s[k]])) as Omit<Doc, "updatedAt" | "meta">), updatedAt: s.updatedAt, meta: s.meta ?? emptyMeta() };
 }
 
-/**
- * Decide which copy wins when a signed-in device meets its cloud copy.
- * - "push": keep this device's data and upload it.
- * - "pull": replace this device's data with the cloud copy (the local copy is backed up first).
- * - "none": nothing to do.
- * The newer `updatedAt` wins; a device that never started always takes the cloud copy.
- * Ties (including legacy data with no timestamps) go to the cloud, as before, but with a local backup.
- */
-export function resolveSync(
-  local: { started: boolean; updatedAt: number },
-  cloud: { started?: boolean; updatedAt?: number } | null,
-): "push" | "pull" | "none" {
-  if (!cloud || !cloud.started) return local.started ? "push" : "none";
-  if (!local.started) return "pull";
-  return local.updatedAt > (cloud.updatedAt ?? 0) ? "push" : "pull";
+/** Fill gaps in a copy read from the cloud (older app versions wrote fewer fields). */
+function normalise(d: Partial<Doc> | null): Doc | null {
+  if (!d || !d.started) return null;
+  return {
+    started: true, areas: d.areas ?? [], habits: d.habits ?? [], goals: d.goals ?? [], tasks: d.tasks ?? [],
+    blocks: d.blocks ?? [], reviews: d.reviews ?? [], logs: d.logs ?? {}, updatedAt: d.updatedAt ?? 0, meta: d.meta ?? emptyMeta(),
+  };
 }
 
 export function hasBackup() {
   try { return !!localStorage.getItem(BACKUP_KEY); } catch { return false; }
 }
 
-/** Restore the copy saved before the last cloud pull. */
+/** Restore the copy saved before the last time the cloud changed this device's data. */
 export function restoreBackup(): boolean {
   try {
     const raw = localStorage.getItem(BACKUP_KEY);
     if (!raw) return false;
-    useMinka.setState(JSON.parse(raw) as Partial<Snapshot>); // counts as a local edit → syncs up
+    const { meta: _meta, updatedAt: _u, ...data } = JSON.parse(raw) as Doc; // restoring is a new local edit
+    void _meta; void _u;
+    useMinka.setState(data);
     return true;
   } catch { return false; }
 }
 
-/** Sync is ready only after the first load, so a stale device never uploads before it has seen the cloud copy. */
+/** Sync is ready only after the first load, so a device never uploads before it has seen the cloud copy. */
 let ready = false;
-let inflight: Promise<"push" | "pull" | "none" | "error"> | null = null;
 let onError: ((e: unknown) => void) | undefined;
 export function setSyncErrorHandler(f: (e: unknown) => void) { onError = f; }
 
-/** Fetch the cloud copy and reconcile with this device. Concurrent calls share one request. */
-export function loadFromCloud() {
-  inflight ??= (async () => {
-    if (!supabase) return "none" as const;
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return "none" as const;
-      const { data, error } = await supabase.from("profiles").select("data, lang, theme").eq("id", user.id).maybeSingle();
-      if (error) throw error;
+let queue: Promise<unknown> = Promise.resolve();
+/** Run sync steps one at a time (load and saves never interleave). */
+const serial = <T,>(f: () => Promise<T>) => { const p = queue.then(f, f); queue = p.catch(() => undefined); return p; };
 
-      const cloud = (data?.data ?? null) as Partial<Snapshot> | null;
-      const local = useMinka.getState();
-      const choice = resolveSync(local, cloud);
-      if (choice === "pull" && cloud) {
-        if (local.started) localStorage.setItem(BACKUP_KEY, JSON.stringify(snapshot()));
-        applyRemote({
-          started: cloud.started ?? false,
-          areas: cloud.areas ?? [],
-          habits: cloud.habits ?? [],
-          goals: cloud.goals ?? [],
-          tasks: cloud.tasks ?? [],
-          blocks: cloud.blocks ?? [],
-          logs: cloud.logs ?? {},
-          reviews: cloud.reviews ?? [],
-          updatedAt: cloud.updatedAt ?? 0,
-          ...(data?.lang ? { lang: data.lang as "ar" | "en" } : {}),
-          ...(data?.theme ? { theme: data.theme as "light" | "dark" } : {}),
-        });
-      }
+/**
+ * Read the cloud copy, merge it with this device record by record, apply the result here,
+ * and write it back if the cloud was missing anything. Returns what changed.
+ */
+async function reconcile(): Promise<{ pulled: boolean; pushed: boolean }> {
+  if (!supabase) return { pulled: false, pushed: false };
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { pulled: false, pushed: false };
+  const { data, error } = await supabase.from("profiles").select("data").eq("id", user.id).maybeSingle();
+  if (error) throw error;
+
+  const local = localDoc();
+  const cloud = normalise(data?.data as Partial<Doc> | null);
+  if (!cloud && !local.started) return { pulled: false, pushed: false };
+  const merged = cloud ? merge(local, cloud) : local;
+
+  const pulled = !sameData(merged, local);
+  if (pulled) {
+    if (local.started) localStorage.setItem(BACKUP_KEY, JSON.stringify(local));
+    applyRemote({ ...merged });
+  }
+  const pushed = !cloud || !sameData(merged, cloud) || JSON.stringify(merged.meta) !== JSON.stringify(cloud.meta);
+  if (pushed) {
+    const { lang, theme } = useMinka.getState();
+    const { error: e2 } = await supabase.from("profiles").upsert({ id: user.id, data: merged, lang, ...(theme ? { theme } : {}) });
+    if (e2) throw e2;
+  }
+  return { pulled, pushed };
+}
+
+/** First sync after sign-in. Returns "pull" when this device's data changed. */
+export function loadFromCloud() {
+  return serial(async () => {
+    try {
+      const r = await reconcile();
       ready = true;
-      if (choice === "push") await saveToCloud();
-      return choice;
+      return r.pulled ? ("pull" as const) : r.pushed ? ("push" as const) : ("none" as const);
     } catch (e) {
       onError?.(e);
       return "error" as const;
-    } finally {
-      inflight = null;
     }
-  })();
-  return inflight;
+  });
 }
 
-/** Write current store state to Supabase (upsert). */
-export async function saveToCloud(): Promise<void> {
-  if (!supabase || !ready) return;
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return;
-  const { lang, theme } = useMinka.getState();
-  const { error } = await supabase.from("profiles").upsert({ id: user.id, data: snapshot(), lang, ...(theme ? { theme } : {}) });
-  if (error) onError?.(error);
+/** Save = read, merge, write. Edits made meanwhile on another device are kept, not overwritten. */
+export function saveToCloud() {
+  if (!supabase || !ready) return Promise.resolve();
+  return serial(async () => {
+    try { await reconcile(); } catch (e) { onError?.(e); }
+    try { await uploadSchedule(); } catch (e) { console.warn("push schedule", e); } // reminders for closed-app pushes
+  });
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -108,7 +104,14 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 export function scheduleSave() {
   if (!ready) return;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { saveToCloud().catch((e) => onError?.(e)); }, 1500);
+  saveTimer = setTimeout(() => { void saveToCloud(); }, 1500);
+}
+
+/** Pick up edits from other devices when the app comes back to the foreground. */
+export function syncOnFocus() {
+  const f = () => { if (ready && document.visibilityState === "visible") void saveToCloud(); };
+  document.addEventListener("visibilitychange", f);
+  return () => document.removeEventListener("visibilitychange", f);
 }
 
 export function resetSync() { ready = false; }

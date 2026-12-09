@@ -46,9 +46,9 @@ const ar = {
   settings: "الإعدادات", reset: "مسح كل البيانات والبدء من جديد", resetConfirm: "اضغط مرة أخرى للتأكيد", localNote: "بياناتك محفوظة على هذا الجهاز فقط حالياً.",
   exportData: "تصدير البيانات (JSON)",
   importData: "استيراد نسخة احتياطية (JSON)", importOk: "استُوردت البيانات", importBad: "الملف ليس نسخة احتياطية صالحة من منكا",
-  restoreBackup: "استعادة نسخة الجهاز قبل آخر مزامنة", restoredBackup: "استُعيدت نسخة الجهاز",
+  restoreBackup: "استعادة نسخة الجهاز قبل آخر دمج", restoredBackup: "استُعيدت نسخة الجهاز",
   syncError: "تعذّرت المزامنة مع السحابة. بياناتك محفوظة على هذا الجهاز وستُرفع لاحقاً.",
-  pulledCloud: "حُمّلت أحدث نسخة من حسابك. نسخة هذا الجهاز محفوظة في الإعدادات.",
+  pulledCloud: "دُمجت تعديلاتك من أجهزتك الأخرى. نسخة هذا الجهاز قبل الدمج محفوظة في الإعدادات.",
   undo: "تراجع", deletedTask: "حُذفت المهمة", deletedGoal: "حُذف الهدف", deletedHabit: "حُذفت العادة",
   stTotalGoals: "إجمالي الأهداف", stCompleted: "مكتملة", stAvgProgress: "متوسط التقدم", stOverdue: "متأخرة",
   stActiveHabits: "العادات النشطة", stTodayRate: "إنجاز اليوم", stTopStreak: "أطول سلسلة حالية", stBestStreak: "أطول سلسلة على الإطلاق",
@@ -67,6 +67,10 @@ const ar = {
   inProgress: "قيد التنفيذ", notStarted: "لم تبدأ", status: "الحالة", ratingTrend: "تطور التقييم", vsLastWeek: "مقارنة بالأسبوع الماضي", lastWeek: "الأسبوع الماضي",
   load: (h: string) => `${h} س مجدولة`, blockLength: "المدة", startTime: "البداية", minutesShort: "د", hoursShort: "س", resizeHint: "اسحب الحافة السفلية لتغيير المدة",
   saveTime: "حفظ الوقت", eventTimeSaved: "حُدّث الموعد", allDay: "مستحق",
+  pushEnable: "تفعيل التنبيهات على هذا الجهاز", pushDisable: "إيقاف التنبيهات على هذا الجهاز",
+  pushOn: "ستصلك التنبيهات حتى والتطبيق مغلق", pushOff: "أُوقفت التنبيهات على هذا الجهاز", pushDenied: "رفض المتصفح الإذن. فعّله من إعدادات المتصفح للموقع.",
+  pushSignIn: "سجّل الدخول أولاً لتصلك التنبيهات على أجهزتك", pushUnavailable: "هذا المتصفح لا يدعم التنبيهات",
+  pushInstall: "في الآيفون: أضف منكا إلى الشاشة الرئيسية (مشاركة ← إضافة إلى الشاشة الرئيسية) ثم فعّل التنبيهات من هناك",
 };
 
 type Dict = typeof ar;
@@ -117,9 +121,9 @@ const en: Dict = {
   settings: "Settings", reset: "Erase all data and start over", resetConfirm: "Tap again to confirm", localNote: "Your data is stored on this device only for now.",
   exportData: "Export data (JSON)",
   importData: "Import a backup (JSON)", importOk: "Data imported", importBad: "That file is not a valid Minka backup",
-  restoreBackup: "Restore this device's copy from before the last sync", restoredBackup: "Device copy restored",
+  restoreBackup: "Restore this device's copy from before the last merge", restoredBackup: "Device copy restored",
   syncError: "Couldn't sync with the cloud. Your data is safe on this device and will upload later.",
-  pulledCloud: "Loaded the latest copy from your account. This device's copy is kept in Settings.",
+  pulledCloud: "Merged your edits from other devices. This device's copy from before the merge is kept in Settings.",
   undo: "Undo", deletedTask: "Task deleted", deletedGoal: "Goal deleted", deletedHabit: "Habit deleted",
   stTotalGoals: "Total goals", stCompleted: "Completed", stAvgProgress: "Avg progress", stOverdue: "Overdue",
   stActiveHabits: "Active habits", stTodayRate: "Today's rate", stTopStreak: "Top streak", stBestStreak: "Best streak ever",
@@ -138,6 +142,10 @@ const en: Dict = {
   inProgress: "In progress", notStarted: "Not started", status: "Status", ratingTrend: "Rating over time", vsLastWeek: "Compared with last week", lastWeek: "Last week",
   load: (h) => `${h}h scheduled`, blockLength: "Duration", startTime: "Starts", minutesShort: "m", hoursShort: "h", resizeHint: "Drag the bottom edge to change the length",
   saveTime: "Save time", eventTimeSaved: "Event updated", allDay: "Due",
+  pushEnable: "Turn on notifications on this device", pushDisable: "Turn off notifications on this device",
+  pushOn: "Reminders will arrive even with the app closed", pushOff: "Notifications are off on this device", pushDenied: "The browser blocked notifications. Allow them in the site settings.",
+  pushSignIn: "Sign in first to get reminders on your devices", pushUnavailable: "This browser doesn't support notifications",
+  pushInstall: "On iPhone: add Minka to the Home Screen (Share → Add to Home Screen), then turn notifications on there",
 };
 
 export const DICT: Record<Lang, Dict> = { ar, en };
