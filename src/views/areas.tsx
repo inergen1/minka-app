@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { AreaIcon, Bar } from "@/components/bits";
+import { Spark, Ticks } from "@/components/charts";
 import { Icon } from "@/components/icon";
 import { num } from "@/lib/dates";
 import { areaProgress } from "@/lib/goals";
@@ -81,6 +82,9 @@ export function AreasView() {
   const areas = stored.map((a) => ({ ...a, before: ratingBefore(reviews, a.id, today(), a.before) }));
   const selected = areas.find((a) => a.id === sel);
   if (selected) return <AreaDetail area={selected} onBack={() => setSel(null)} />;
+  // Ratings from saved reviews (oldest first), then today's rating.
+  const history = (id: string) => [...reviews].reverse().map((r) => r.ratings[id]).filter((v): v is number => typeof v === "number")
+    .concat(areas.find((a) => a.id === id)?.now ?? []);
   const weak = [...areas].sort((a, b) => a.now - b.now)[0];
   if (!weak) return <p className="empty">—</p>; // no areas (e.g. an empty cloud copy)
   const delta = weak.now - weak.before;
@@ -108,7 +112,9 @@ export function AreasView() {
               <button key={a.id} className="area-card" style={cvar(a.id)} onClick={() => { setSel(a.id); scrollTo({ top: 0 }); }}>
                 <div className="area-card-top"><AreaIcon area={a.id} icon={a.icon} /><span className="area-card-name">{L(a.name)}</span>
                   <span className="rating num">{num(lang, a.now)}<small>/10</small></span></div>
-                <div style={{ display: "flex", alignItems: "center", gap: 10 }}><Bar value={p} /><b className="small num">{pct(p)}%</b></div>
+                <Ticks value={a.now} label={`${a.now}/10`} />
+                {history(a.id).length > 1 && <div className="area-trend"><Spark values={history(a.id)} max={10} height={30} label={t.ratingTrend} color={`var(--a-${a.id})`} /></div>}
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}><span className="small muted">{t.nav.goals}</span><Bar value={p} /><b className="small num">{pct(p)}%</b></div>
                 <div className="area-card-foot">
                   <span className="num">{num(lang, goals.filter((g) => !g.parent && g.area === a.id).length)} {t.goalsN}</span><span>·</span>
                   <span className="num">{num(lang, habits.filter((h) => h.area === a.id).length)} {t.habitsN}</span>

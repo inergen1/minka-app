@@ -47,6 +47,16 @@ Approved design prototype: https://claude.ai/artifact/UN75rfwhNvEiEwQ9kErpbT
 - Areas screen no longer crashes with an empty list. Notification texts and most hard-coded labels moved to `i18n.ts`.
 - 36 tests pass; lint and tsc clean; `next build` passes (with Google Fonts stubbed, see below).
 
+## Done (2026-12-08, phase 2 — design, charts, planner)
+- New visual system (`globals.css` "design v2"): lapis / gold leaf / turquoise on mist; night sky in dark. Reem Kufi for headings and key numbers. Metrics sit in one ruled band instead of identical cards.
+- Sun-path dial on Today (`components/sun-dial.tsx`): the day as an arc from Fajr to Isha, real prayer times for the chosen city or device location (`lib/sun.ts`, Umm al-Qura, tested against the published Riyadh timetable), the sun at the current time, habit slots pinned on the arc (tap → scroll to that slot). Compact drawing on phones; close labels drop to a second row.
+- Chart kit without a library (`components/charts.tsx`): Spark, Bars, Donut, RingMeter, Ticks, ShareBar, Metric. Series in `lib/series.ts` (tested).
+- Charts on every screen: Today (ring, this-week bars, 30-day line, streak bars), Habits (area donut, 12-week bars, weekday pattern), Goals (status donut, progress ring per goal, progress by area), Tasks (done per day, open tasks by area), Areas (10-tick rating, rating history), Review (this week vs last week by day).
+- Navigation grouped and reordered by use: Daily (Today, Planner, Tasks, Habits) / Plan (Goals, Areas, Review).
+- Planner: overlapping events side by side (`layoutColumns`, tested); 4h+ blocks become a background band; move and resize with mouse or touch (pointer events, 15-minute snap, drag across days); edit start and length in the event window; prayer-time lines across the grid; day-load bar in each header; month cells shaded by load with area dots; opens on Day view on phones and scrolls to the current hour.
+- Toasts no longer block what is under them (only the Undo button takes presses).
+- 46 tests; lint and tsc clean; build compiles (font stubbed locally); planner drag/resize/cross-day/modal checked with a scripted browser.
+
 ## Next
 1. Browser-check this run's changes (see above).
 2. Full onboarding flow for "start from scratch" (rate wheel → write vision per area → pick habit templates).

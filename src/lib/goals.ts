@@ -26,6 +26,7 @@ export function goalStats(goals: Goal[], tasks: Task[], todayKey: string) {
     total: top.length,
     completed: ps.filter((p) => p >= 1).length,
     overdue: top.filter((g, i) => g.due < todayKey && ps[i] < 1).length,
+    notStarted: top.filter((g, i) => ps[i] === 0 && !(g.due < todayKey)).length,
     avgPct: top.length ? Math.round((ps.reduce((a, b) => a + b, 0) / top.length) * 100) : 0,
   };
 }

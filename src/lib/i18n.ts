@@ -39,6 +39,7 @@ const ar = {
   save: "حفظ", added: "أُضيف بنجاح", linkGoal: "مرتبط بهدف (اختياري)", theme: "المظهر", dark: "داكن", light: "فاتح", langBtn: "English",
   phHabit: "مثال: صلاة الوتر", phGoal: "مثال: الجري 10 كم دون توقف", phTask: "مثال: شراء حذاء جري",
   weekdaysShort: ["أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"],
+  weekdayLetter: ["ح", "ن", "ث", "ر", "خ", "ج", "س"],
   welcomeTitle: "أهلاً بك في منكا", welcomeSub: "مكان واحد لرؤيتك وأهدافك وعاداتك اليومية في كل جوانب حياتك.",
   startSample: "استكشف ببيانات تجريبية", startSampleSub: "أهداف وعادات وسجل سنة كامل لترى كيف يعمل التطبيق.",
   startBlank: "ابدأ من الصفر", startBlankSub: "ثمانية جوانب حياة جاهزة، وتضيف أهدافك وعاداتك بنفسك.",
@@ -57,6 +58,15 @@ const ar = {
   tasksSub: "كل مهامك في مكان واحد — جدول، قائمة، أو لوحة.", nothingHere: "لا مهام هنا.", delete: "حذف",
   optional: "(اختياري)", habitTimeBody: "حان وقت عادتك ✓", blockSoonBody: "موعد بعد 15 دقيقة",
   signIn: "تسجيل الدخول", signOut: "تسجيل خروج",
+  prayers: { fajr: "الفجر", sunrise: "الشروق", dhuhr: "الظهر", asr: "العصر", maghrib: "المغرب", isha: "العشاء" },
+  dialTitle: "مسار يومك", dialAria: (p: string, at: string) => `مسار الشمس اليوم، الصلاة القادمة ${p} الساعة ${at}`, dialNight: "انتهى يومك، نومًا هانئًا",
+  myLocation: "موقعي", approxTimes: "أوقات تقريبية", pickCity: "اختر مدينتك", city: "المدينة", useLocation: "موقعي الحالي", locating: "جارٍ التحديد…",
+  navDaily: "يومي", navPlan: "خطتي",
+  last30: "آخر 30 يوماً", thisWeek: "هذا الأسبوع", avg: "المتوسط", byArea: "حسب الجانب", nextUp: "التالي في يومك", nothingNext: "لا شيء مجدول بعد الآن.",
+  weeks12: "آخر 12 أسبوعاً", byWeekday: "حسب أيام الأسبوع", doneDaily: "المهام المنجزة يومياً", last14: "آخر 14 يوماً",
+  inProgress: "قيد التنفيذ", notStarted: "لم تبدأ", status: "الحالة", ratingTrend: "تطور التقييم", vsLastWeek: "مقارنة بالأسبوع الماضي", lastWeek: "الأسبوع الماضي",
+  load: (h: string) => `${h} س مجدولة`, blockLength: "المدة", startTime: "البداية", minutesShort: "د", hoursShort: "س", resizeHint: "اسحب الحافة السفلية لتغيير المدة",
+  saveTime: "حفظ الوقت", eventTimeSaved: "حُدّث الموعد", allDay: "مستحق",
 };
 
 type Dict = typeof ar;
@@ -100,6 +110,7 @@ const en: Dict = {
   save: "Save", added: "Added", linkGoal: "Linked goal (optional)", theme: "Theme", dark: "Dark", light: "Light", langBtn: "العربية",
   phHabit: "e.g. Evening walk", phGoal: "e.g. Run 10 km non-stop", phTask: "e.g. Buy running shoes",
   weekdaysShort: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+  weekdayLetter: ["S", "M", "T", "W", "T", "F", "S"],
   welcomeTitle: "Welcome to Minka", welcomeSub: "One place for your vision, goals and daily habits across every area of life.",
   startSample: "Explore with sample data", startSampleSub: "Goals, habits and a year of history so you can see how it works.",
   startBlank: "Start from scratch", startBlankSub: "Eight life areas ready to go; you add your own goals and habits.",
@@ -118,6 +129,15 @@ const en: Dict = {
   tasksSub: "All your tasks in one place — table, list, or board.", nothingHere: "No tasks here.", delete: "Delete",
   optional: "(optional)", habitTimeBody: "Time for your habit ✓", blockSoonBody: "Starts in 15 minutes",
   signIn: "Sign in", signOut: "Sign out",
+  prayers: { fajr: "Fajr", sunrise: "Sunrise", dhuhr: "Dhuhr", asr: "Asr", maghrib: "Maghrib", isha: "Isha" },
+  dialTitle: "Your day", dialAria: (p, at) => `Today's sun path; next prayer ${p} at ${at}`, dialNight: "Your day is done. Sleep well",
+  myLocation: "My location", approxTimes: "Approximate times", pickCity: "Choose your city", city: "City", useLocation: "Use my location", locating: "Locating…",
+  navDaily: "Daily", navPlan: "Plan",
+  last30: "Last 30 days", thisWeek: "This week", avg: "Average", byArea: "By area", nextUp: "Next in your day", nothingNext: "Nothing else scheduled today.",
+  weeks12: "Last 12 weeks", byWeekday: "By weekday", doneDaily: "Tasks done per day", last14: "Last 14 days",
+  inProgress: "In progress", notStarted: "Not started", status: "Status", ratingTrend: "Rating over time", vsLastWeek: "Compared with last week", lastWeek: "Last week",
+  load: (h) => `${h}h scheduled`, blockLength: "Duration", startTime: "Starts", minutesShort: "m", hoursShort: "h", resizeHint: "Drag the bottom edge to change the length",
+  saveTime: "Save time", eventTimeSaved: "Event updated", allDay: "Due",
 };
 
 export const DICT: Record<Lang, Dict> = { ar, en };

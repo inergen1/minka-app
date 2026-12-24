@@ -17,10 +17,10 @@ describe("goalStats", () => {
       goal("child", "2026-01-31", { parent: "open" }),
     ];
     const s = goalStats(goals, [], "2026-12-05");
-    expect(s).toEqual({ total: 3, completed: 1, overdue: 1, avgPct: Math.round(((1 + 0.2 + 0.5) / 3) * 100) });
+    expect(s).toEqual({ total: 3, completed: 1, overdue: 1, notStarted: 0, avgPct: Math.round(((1 + 0.2 + 0.5) / 3) * 100) });
   });
   it("is all zeros with no goals", () => {
-    expect(goalStats([], [], "2026-12-05")).toEqual({ total: 0, completed: 0, overdue: 0, avgPct: 0 });
+    expect(goalStats([], [], "2026-12-05")).toEqual({ total: 0, completed: 0, overdue: 0, notStarted: 0, avgPct: 0 });
   });
 });
 
