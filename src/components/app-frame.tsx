@@ -6,7 +6,7 @@ import { DICT } from "@/lib/i18n";
 import { useT } from "@/lib/use-t";
 import { useMinka, useUI } from "@/store/minka";
 import { supabase } from "@/lib/supabase";
-import { loadFromCloud, resetSync, scheduleSave, setSyncErrorHandler } from "@/lib/sync";
+import { loadFromCloud, resetSync, scheduleSave, setSyncErrorHandler, syncOnFocus } from "@/lib/sync";
 import { QuickAdd } from "./quick-add";
 import { Shell } from "./shell";
 
@@ -93,7 +93,8 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
       if (loggedIn.current) scheduleSave();
     });
 
-    return () => { subscription.unsubscribe(); unsub(); };
+    const offFocus = syncOnFocus();
+    return () => { subscription.unsubscribe(); unsub(); offFocus(); };
   }, []);
   useEffect(() => {
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");

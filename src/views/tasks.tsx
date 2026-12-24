@@ -61,7 +61,7 @@ function TableView({ tasks }: { tasks: Task[] }) {
                     {task.done ? t.statusDone : overdue ? t.statusLate : t.statusPending}
                   </span>
                 </td>
-                <td>
+                <td className="row-actions">
                   <button className="icon-btn small" onClick={() => edit("task", task.id)} aria-label={t.edit}><Icon name="pencil" /></button>
                   <button className="icon-btn small danger" aria-label={t.delete} onClick={() => withUndo(t.deletedTask, t.undo, () => removeTask(task.id))}><Icon name="trash-2" /></button>
                 </td>

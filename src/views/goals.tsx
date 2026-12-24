@@ -191,7 +191,7 @@ function GoalTableView({ goals: gs }: { goals: Goal[] }) {
                     <b className="num">{pct(p)}%</b>
                   </div>
                 </td>
-                <td>
+                <td className="row-actions">
                   <button className="icon-btn small" onClick={() => edit("goal", g.id)} aria-label={t.edit}><Icon name="pencil" /></button>
                   <button className="icon-btn small danger" aria-label={t.delete} onClick={() => withUndo(t.deletedGoal, t.undo, () => removeGoal(g.id))}><Icon name="trash-2" /></button>
                 </td>
