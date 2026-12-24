@@ -49,19 +49,19 @@ export function cancelNotification(id: string) {
 }
 
 /** Schedule habit reminder for today if the remind time hasn't passed yet. */
-export function scheduleHabitReminder(habitId: string, habitName: string, remindHHMM: string) {
-  if (Notification.permission !== "granted") return;
+export function scheduleHabitReminder(habitId: string, habitName: string, body: string, remindHHMM: string) {
+  if (!notifySupported() || Notification.permission !== "granted") return;
   const [h, m] = remindHHMM.split(":").map(Number);
   const now = new Date();
   const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0, 0);
-  scheduleNotification(`habit-${habitId}`, habitName, "حان وقت عادتك ✓", target.getTime());
+  scheduleNotification(`habit-${habitId}`, habitName, body, target.getTime());
 }
 
 /** Schedule a 15-min-before reminder for a calendar block. */
-export function scheduleBlockReminder(blockId: string, title: string, dateKey: string, startHour: number) {
-  if (Notification.permission !== "granted") return;
+export function scheduleBlockReminder(blockId: string, title: string, body: string, dateKey: string, startHour: number) {
+  if (!notifySupported() || Notification.permission !== "granted") return;
   const [y, mo, d] = dateKey.split("-").map(Number);
   const blockMs = new Date(y, mo - 1, d, Math.floor(startHour), (startHour % 1) * 60).getTime();
   const remindMs = blockMs - 15 * 60 * 1000;
-  scheduleNotification(`block-${blockId}`, title, "موعد بعد 15 دقيقة", remindMs);
+  scheduleNotification(`block-${blockId}`, title, body, remindMs);
 }

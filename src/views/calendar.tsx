@@ -33,8 +33,10 @@ function NewEventPopover({ date, hour, x, y, onClose }: { date: string; hour: nu
   const submit = () => {
     const v = title.trim();
     if (!v) { onClose(); return; }
-    const id = addTask({ title: { ar: v, en: v }, done: false });
+    const id = addTask({ title: { ar: lang === "ar" ? v : "", en: lang === "en" ? v : "" }, done: false });
     schedule(id, date, hour);
+    const b = useMinka.getState().blocks.find((x) => x.task === id);
+    if (b) scheduleBlockReminder(b.id, v, t.blockSoonBody, date, hour);
     toast(`${t.scheduled} · ${time(lang, hour)}`);
     onClose();
   };
@@ -62,7 +64,7 @@ function NewEventPopover({ date, hour, x, y, onClose }: { date: string; hour: nu
 // ---------- Event detail modal ----------
 function EventModal({ block, onClose }: { block: Block; onClose: () => void }) {
   const { t, L, lang } = useT();
-  const { tasks, goals, toggleTask, removeBlock, unschedule, moveBlock } = useMinka();
+  const { tasks, toggleTask, removeBlock, unschedule } = useMinka();
   const openQA = useUI((s) => s.openQuickAdd);
   const task = block.task ? tasks.find((x) => x.id === block.task) : null;
   const [armed, setArmed] = useState(false);
@@ -215,7 +217,8 @@ function KanbanView({ filter, areaFilter }: { filter: Filter; areaFilter: string
     const id = e.dataTransfer.getData("text/plain");
     if (!id) return;
     if (col === "today") {
-      schedule(id, k0, 9);
+      // Next full hour today (not a fixed 9:00, which is often already past); clamp to the grid.
+      schedule(id, k0, Math.min(H1 - 1, Math.max(H0, Math.ceil(nowHour()))));
       toast(`${t.scheduled}`);
     } else {
       unschedule(id);
@@ -271,7 +274,7 @@ function KanbanView({ filter, areaFilter }: { filter: Filter; areaFilter: string
 // ---------- Main CalendarView ----------
 export function CalendarView() {
   const { t, L, lang } = useT();
-  const { tasks, goals, habits, blocks, areas, schedule, unschedule, moveBlock, toggleTask, addTask } = useMinka();
+  const { tasks, goals, habits, blocks, areas, schedule, unschedule, moveBlock, toggleTask } = useMinka();
   const toast = useUI((s) => s.showToast);
   const openQA = useUI((s) => s.openQuickAdd);
   const [view, setView] = useState<CalView>("week");
@@ -281,7 +284,7 @@ export function CalendarView() {
   const [selBlock, setSelBlock] = useState<Block | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [areaFilter, setAreaFilter] = useState<string>("all");
-  const [draggingBlock, setDraggingBlock] = useState<string | null>(null);
+  const [, setDraggingBlock] = useState<string | null>(null);
   const [clickSlot, setClickSlot] = useState<{ date: string; hour: number; x: number; y: number } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const d0 = today();
@@ -301,8 +304,9 @@ export function CalendarView() {
     schedule(id, date, hour);
     setPick(null);
     toast(`${t.scheduled} · ${time(lang, hour)}`);
-    const b = blocks.find((x) => x.task === id);
-    if (b) scheduleBlockReminder(b.id, L(b.title), date, hour);
+    // Read the store after schedule(): the render's `blocks` does not have the new block yet.
+    const b = useMinka.getState().blocks.find((x) => x.task === id);
+    if (b) scheduleBlockReminder(b.id, L(b.title), t.blockSoonBody, date, hour);
   };
 
   const placeBlock = (blockId: string, date: string, hour: number) => {

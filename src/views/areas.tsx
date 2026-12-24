@@ -82,6 +82,7 @@ export function AreasView() {
   const selected = areas.find((a) => a.id === sel);
   if (selected) return <AreaDetail area={selected} onBack={() => setSel(null)} />;
   const weak = [...areas].sort((a, b) => a.now - b.now)[0];
+  if (!weak) return <p className="empty">—</p>; // no areas (e.g. an empty cloud copy)
   const delta = weak.now - weak.before;
   return (
     <>

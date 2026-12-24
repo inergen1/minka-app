@@ -373,6 +373,7 @@ input[type=range]{accent-color:var(--c,var(--accent));flex:1;min-width:0}
 .daypick button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .toast{position:fixed;inset-inline-start:50%;bottom:calc(28px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:600;font-size:14px;display:flex;gap:10px;align-items:center;box-shadow:var(--shadow);animation:rise .3s ease;max-width:calc(100% - 32px)}
 [dir="rtl"] .toast{transform:translateX(50%)}
+.toast-action{background:none;border:0;color:var(--gold,#e0b04a);font:inherit;font-weight:700;cursor:pointer;padding:2px 6px;margin-inline-start:4px;text-decoration:underline;text-underline-offset:3px}
 @keyframes rise{from{opacity:0;translate:0 10px}}
 
 /* ---------- responsive ---------- */

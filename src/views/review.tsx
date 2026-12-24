@@ -1,9 +1,10 @@
 "use client";
 import { useState } from "react";
 import { Icon } from "@/components/icon";
-import { addDays, fmt, num, parse, weekStart } from "@/lib/dates";
+import { addDays, fmt, key, num, parse, weekStart } from "@/lib/dates";
 import { taskArea } from "@/lib/goals";
 import { isDone, isDue, streak } from "@/lib/habits";
+import { doneBetween } from "@/lib/tasks";
 import { cvar, pct, today, useT } from "@/lib/use-t";
 import { useMinka, useUI } from "@/store/minka";
 
@@ -23,7 +24,8 @@ export function ReviewView() {
     habits.forEach((h) => { if (isDue(h, day)) { wt++; if (isDone(logs, h, day)) wd++; } });
   }
   const wins = habits.map((h) => [h, streak(logs, h, d)] as const).filter((x) => x[1] >= 7).sort((a, b) => b[1] - a[1]).slice(0, 4);
-  const doneT = tasks.filter((x) => x.done);
+  // Only tasks finished this week (needs completedAt, recorded since v2).
+  const doneT = doneBetween(tasks, key(ws), key(d));
 
   const save = () => {
     saveReview({ notes, top, ratings: Object.fromEntries(areas.map((a) => [a.id, a.now])) });

@@ -50,6 +50,8 @@ export interface Task {
   title: Text;
   done: boolean;
   due?: string;
+  /** yyyy-mm-dd the task was marked done (absent on tasks finished before v2). */
+  completedAt?: string;
 }
 
 /** Weekly recurring block (dows = JS getDay values) or a one-off block on a date. */

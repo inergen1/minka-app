@@ -6,7 +6,10 @@ import { nextValue, value } from "@/lib/habits";
 import { blankAreas, sampleData } from "@/lib/seed";
 import type { Area, Block, Goal, Habit, Lang, Logs, Review, Task } from "@/lib/types";
 
-const uid = (p: string) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const uid = (p: string) =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : p + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 
 interface Data {
   started: boolean;
@@ -19,7 +22,12 @@ interface Data {
   blocks: Block[];
   logs: Logs;
   reviews: Review[];
+  /** ms timestamp of the last change to user data on this device (drives sync conflict resolution). */
+  updatedAt: number;
 }
+
+/** Keys that hold user data; a change to any of them bumps `updatedAt`. */
+export const DATA_KEYS = ["started", "areas", "habits", "goals", "tasks", "blocks", "logs", "reviews"] as const;
 
 interface Actions {
   start: (mode: "sample" | "blank") => void;
@@ -47,7 +55,7 @@ interface Actions {
   saveReview: (r: Omit<Review, "week">) => void;
 }
 
-const empty: Data = { started: false, lang: "ar", theme: null, areas: [], habits: [], goals: [], tasks: [], blocks: [], logs: {}, reviews: [] };
+const empty: Data = { started: false, lang: "ar", theme: null, areas: [], habits: [], goals: [], tasks: [], blocks: [], logs: {}, reviews: [], updatedAt: 0 };
 
 export const useMinka = create<Data & Actions>()(
   persist(
@@ -67,10 +75,16 @@ export const useMinka = create<Data & Actions>()(
         const nv = nextValue(h, value(logs, h, d));
         set({ logs: { ...logs, [id]: { ...logs[id], [key(d)]: nv } } });
       },
-      toggleTask: (id) => set({ tasks: get().tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)) }),
+      toggleTask: (id) =>
+        set({
+          tasks: get().tasks.map((t) =>
+            t.id === id ? (t.done ? { ...t, done: false, completedAt: undefined } : { ...t, done: true, completedAt: key(new Date()) }) : t,
+          ),
+        }),
       setRating: (area, v) => set({ areas: get().areas.map((a) => (a.id === area ? { ...a, now: v } : a)) }),
+      // Only the current language's text changes; the other keeps its own value.
       setVision: (area, text) =>
-        set({ areas: get().areas.map((a) => (a.id === area ? { ...a, vision: { ar: text, en: text } } : a)) }),
+        set({ areas: get().areas.map((a) => (a.id === area ? { ...a, vision: { ...a.vision, [get().lang]: text } } : a)) }),
       addHabit: (h) => {
         const id = uid("h");
         set({ habits: [...get().habits, { ...h, id }], logs: { ...get().logs, [id]: {} } });
@@ -133,33 +147,65 @@ export const useMinka = create<Data & Actions>()(
         set({ reviews: [{ ...r, week }, ...get().reviews.filter((x) => x.week !== week)] });
       },
     }),
-    { name: "minka", version: 1 },
+    {
+      name: "minka",
+      version: 2,
+      // v1 → v2: adds updatedAt (sync) and optional Task.completedAt. Older data stays valid.
+      migrate: (persisted, version) => {
+        const s = (persisted ?? {}) as Partial<Data>;
+        if (version < 2) return { ...s, updatedAt: s.updatedAt ?? 0 } as Data & Actions;
+        return s as Data & Actions;
+      },
+    },
   ),
 );
+
+/** Apply data from elsewhere (cloud, an imported backup) without counting it as a local edit. */
+let applyingRemote = false;
+export function applyRemote(patch: Partial<Data>) {
+  applyingRemote = true;
+  try { useMinka.setState(patch); } finally { applyingRemote = false; }
+}
+
+useMinka.subscribe((s, prev) => {
+  if (applyingRemote || !useMinka.persist?.hasHydrated?.()) return;
+  if (DATA_KEYS.some((k) => s[k] !== prev[k])) useMinka.setState({ updatedAt: Date.now() });
+});
 
 /** Non-persisted UI state shared across screens. */
 interface UI {
   quickAdd: null | "habit" | "goal" | "task";
   editId: string | null;
   toast: string | null;
+  /** Optional action shown on the toast (e.g. Undo). */
+  toastAction: { label: string; run: () => void } | null;
   habitSel: string | null;
   selectHabit: (id: string) => void;
   openQuickAdd: (tab?: "habit" | "goal" | "task", editId?: string) => void;
   closeQuickAdd: () => void;
-  showToast: (msg: string) => void;
+  showToast: (msg: string, action?: { label: string; run: () => void }) => void;
 }
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 export const useUI = create<UI>()((set) => ({
   quickAdd: null,
   editId: null,
   toast: null,
+  toastAction: null,
   habitSel: null,
   selectHabit: (habitSel) => set({ habitSel }),
   openQuickAdd: (tab = "habit", editId) => set({ quickAdd: tab, editId: editId ?? null }),
   closeQuickAdd: () => set({ quickAdd: null, editId: null }),
-  showToast: (toast) => {
+  showToast: (toast, action) => {
     clearTimeout(toastTimer);
-    set({ toast });
-    toastTimer = setTimeout(() => set({ toast: null }), 2600);
+    set({ toast, toastAction: action ?? null });
+    toastTimer = setTimeout(() => set({ toast: null, toastAction: null }), action ? 6000 : 2600);
   },
 }));
+
+/** Run a destructive change and offer Undo on a toast; Undo restores the data exactly as it was. */
+export function withUndo(message: string, undoLabel: string, change: () => void) {
+  const s = useMinka.getState();
+  const before = Object.fromEntries(DATA_KEYS.map((k) => [k, s[k]])) as Partial<Data>;
+  change();
+  useUI.getState().showToast(message, { label: undoLabel, run: () => useMinka.setState(before) });
+}
